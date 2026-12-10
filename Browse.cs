@@ -433,7 +433,7 @@ public sealed partial class MainWindow
     {
         title.Year, title.IsSeries ? "Series" : "Film",
         title.Runtime > 0 ? $"{title.Runtime} min" : "",
-        title.Rating > 0 ? $"★ {title.Rating:F1}" : "",
+        title.Rating > 0 ? $"Rating {title.Rating:F1}" : "",
         string.Join(", ", title.Genres?.Take(3).Select(genre => genre.Name) ?? [])
     }.Where(piece => piece.Length > 0));
 
@@ -472,7 +472,9 @@ public sealed partial class MainWindow
         var bar = new Grid();
         var label = new Button
         {
-            Content = Heading(name + "  ›"), Padding = new Thickness(0, 2, 10, 2),
+            Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6,
+                Children = { Heading(name), LucideMotion.Create("ChevronRight", 17) } },
+            Padding = new Thickness(0, 2, 10, 2),
             BorderThickness = new Thickness(0), Background = null
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(label, "View all " + name);
@@ -481,7 +483,7 @@ public sealed partial class MainWindow
         var arrows = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 6 };
         foreach (var direction in new[] { -1, 1 })
         {
-            var arrow = new Button { Content = direction < 0 ? "‹" : "›" };
+            var arrow = new Button { Content = LucideMotion.Create(direction < 0 ? "ChevronLeft" : "ChevronRight") };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(arrow, direction < 0 ? $"Previous {name}" : $"Next {name}");
             arrow.Click += (_, _) => rail.ChangeView(Math.Clamp(rail.HorizontalOffset + direction * Math.Max(164, rail.ViewportWidth * .8), 0, rail.ScrollableWidth), null, null);
             arrows.Children.Add(arrow);
@@ -509,7 +511,7 @@ public sealed partial class MainWindow
         button.PointerEntered += (_, _) => AnimateCard(button, -4);
         button.PointerExited += (_, _) => AnimateCard(button, 0);
         button.Click += async (_, _) => await ShowMovieAsync(title, progress);
-        if (progress is not null) button.ContextFlyout = HistoryActions(progress);
+        button.ContextFlyout = TitleContextMenu(title, progress);
         return button;
     }
 
@@ -532,15 +534,16 @@ public sealed partial class MainWindow
     private MenuFlyout HistoryActions(WatchProgress entry)
     {
         var menu = new MenuFlyout();
-        var restart = new MenuFlyoutItem { Text = "Start over" };
+        var restart = new MenuFlyoutItem { Text = "Start over", Icon = LucideMotion.Create("RotateCcw") };
         restart.Click += async (_, _) => await OpenPlayerAsync(entry.Title);
-        var watched = new MenuFlyoutItem { Text = entry.Watched ? "Mark unwatched" : "Mark watched" };
+        var watched = new MenuFlyoutItem { Text = entry.Watched ? "Mark unwatched" : "Mark watched",
+            Icon = LucideMotion.Create(entry.Watched ? "X" : "Check") };
         watched.Click += (_, _) =>
         {
             RecordProgress(entry with { Watched = !entry.Watched, Updated = DateTimeOffset.UtcNow }, force: true);
             RenderPersonalShelves();
         };
-        var remove = new MenuFlyoutItem { Text = "Remove from watch history" };
+        var remove = new MenuFlyoutItem { Text = "Remove from watch history", Icon = LucideMotion.Create("X") };
         remove.Click += (_, _) =>
         {
             history.RemoveAll(item => item.Title.PlaybackKey == entry.Title.PlaybackKey);

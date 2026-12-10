@@ -25,16 +25,30 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        var workArea = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
-        var width = Math.Min(1240, workArea.Width);
-        var height = Math.Min(850, workArea.Height);
-        AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(
-            workArea.X + (workArea.Width - width) / 2, workArea.Y + (workArea.Height - height) / 2,
-            width, height));
+        Search.AddHandler(UIElement.PointerPressedEvent,
+            new Microsoft.UI.Xaml.Input.PointerEventHandler((_, args) =>
+            {
+                if (!args.GetCurrentPoint(Search).Properties.IsLeftButtonPressed) return;
+                LucideMotion.Play(SearchGlyph);
+                SearchFocused(Search, new RoutedEventArgs());
+            }), true);
+        LucideMotion.SetButton(PlayerBack, "ArrowLeft", "Back");
+        LucideMotion.SetButton(ExitCompactButton, "Expand", "Exit mini player");
+        LucideMotion.SetButton(TrailerClose, "X", "Close trailer");
+        LucideMotion.SetButton(TrailerPlay, "Play", "Play trailer");
+        LucideMotion.SetButton(ChaptersButton, "PanelTop", "Chapters");
+        LucideMotion.SetButton(NextEpisodeButton, "SkipForward", "Next episode");
+        LucideMotion.SetButton(SubtitleButton, "MessageSquareText", "Subtitles");
+        LucideMotion.SetButton(FullscreenCaptions, "MessageSquareText", "Subtitles");
+        LucideMotion.SetButton(TrailerBrowser, "ExternalLink", "Open trailer in browser");
+        ConfigureContextMenus();
+        FitLaunchWindowToMonitor();
         Root.SizeChanged += (_, args) =>
         {
             Hero.Height = Math.Clamp(args.NewSize.Height * .52, 270, 465);
-            Search.Width = args.NewSize.Width < 950 ? 144 : 192;
+            var compactSearch = args.NewSize.Width < 950;
+            Search.Width = compactSearch ? 158 : 230;
+            Search.PlaceholderText = compactSearch ? "Search" : "Search films and series";
             Navigation.MaxWidth = Math.Max(125, args.NewSize.Width - (args.NewSize.Width < 950 ? 300 : 355));
         };
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "Nightframe.ico"));

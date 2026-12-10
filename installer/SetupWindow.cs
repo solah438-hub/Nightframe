@@ -178,7 +178,8 @@ internal sealed class SetupWindow : Window
         primary.Click += Apply;
         actions.Children.Add(primary);
 
-        var dismiss = MakeButton("×", false);
+        var dismiss = MakeButton("", false);
+        SetButtonIcon(dismiss, "M18 6 6 18 M6 6l12 12", null);
         dismiss.Width = 32;
         dismiss.MinWidth = 32;
         dismiss.Height = 29;
@@ -186,6 +187,7 @@ internal sealed class SetupWindow : Window
         dismiss.VerticalAlignment = VerticalAlignment.Top;
         dismiss.Margin = new Thickness(0, -13, -12, 0);
         dismiss.ToolTip = "Close setup";
+        System.Windows.Automation.AutomationProperties.SetName(dismiss, "Close setup");
         dismiss.Click += delegate { Close(); };
         main.Children.Add(dismiss);
         Closing += delegate(object sender, System.ComponentModel.CancelEventArgs args) { if (busy) args.Cancel = true; };
@@ -381,7 +383,8 @@ internal sealed class SetupWindow : Window
         {
             if (args.ChangedButton == System.Windows.Input.MouseButton.Left) guide.DragMove();
         };
-        var dismiss = MakeButton("×", false);
+        var dismiss = MakeButton("", false);
+        SetButtonIcon(dismiss, "M18 6 6 18 M6 6l12 12", null);
         dismiss.Width = dismiss.MinWidth = 34;
         dismiss.Height = 32;
         dismiss.ToolTip = "Close TMDB guide";
@@ -484,7 +487,8 @@ internal sealed class SetupWindow : Window
         heading.Margin = new Thickness(0, 16, 0, 5);
         panel.Children.Add(heading);
         panel.Children.Add(Label(description, 14, Subtle, false));
-        var open = MakeButton(link + " ↗", false);
+        var open = MakeButton(link, false);
+        SetButtonIcon(open, "M15 3h6v6 M10 14 21 3 M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5", link);
         open.HorizontalAlignment = HorizontalAlignment.Left;
         open.Margin = new Thickness(0, 8, 0, 0);
         open.Click += delegate { Process.Start(new ProcessStartInfo(uri) { UseShellExecute = true }); };
@@ -509,6 +513,35 @@ internal sealed class SetupWindow : Window
     private static CheckBox Option(string label, bool enabled)
     {
         return new CheckBox { Content = label, Foreground = TextBrush, IsChecked = enabled, Margin = new Thickness(0, 5, 0, 5), FontSize = 13 };
+    }
+
+    private static void SetButtonIcon(Button button, string data, string title)
+    {
+        var motion = new ScaleTransform(1, 1);
+        var path = new System.Windows.Shapes.Path { Data = Geometry.Parse(data), Stroke = TextBrush,
+            StrokeThickness = 2, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
+            StrokeLineJoin = PenLineJoin.Round, Stretch = Stretch.None };
+        var drawing = new Grid { Width = 24, Height = 24, Children = { path } };
+        var icon = new Viewbox { Child = drawing, Width = 15, Height = 15, RenderTransform = motion,
+            RenderTransformOrigin = new Point(.5, .5), VerticalAlignment = VerticalAlignment.Center };
+        if (title == null) button.Content = icon;
+        else
+        {
+            var text = Label(title, 13, TextBrush, true);
+            text.Margin = new Thickness(0, 0, 8, 0);
+            button.Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { text, icon } };
+            System.Windows.Automation.AutomationProperties.SetName(button, title);
+        }
+        button.MouseEnter += delegate
+        {
+            if (!SystemParameters.ClientAreaAnimation) return;
+            var pop = new DoubleAnimationUsingKeyFrames();
+            pop.KeyFrames.Add(new EasingDoubleKeyFrame(1, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+            pop.KeyFrames.Add(new EasingDoubleKeyFrame(1.18, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(125))));
+            pop.KeyFrames.Add(new EasingDoubleKeyFrame(1, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(310))));
+            motion.BeginAnimation(ScaleTransform.ScaleXProperty, pop);
+            motion.BeginAnimation(ScaleTransform.ScaleYProperty, pop);
+        };
     }
 
     private static Button MakeButton(string title, bool accent)

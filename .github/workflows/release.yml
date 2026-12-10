@@ -39,7 +39,9 @@ jobs:
       - name: Build setup
         if: steps.version.outputs.exists == 'false'
         shell: pwsh
-        run: ./installer/Build.ps1
+        run: |
+          ./tools/CheckContrast.ps1
+          ./installer/Build.ps1
       - name: Publish verified asset before making the release visible
         if: steps.version.outputs.exists == 'false'
         shell: pwsh

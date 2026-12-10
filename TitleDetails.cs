@@ -165,23 +165,30 @@ public sealed partial class MainWindow
         DetailCast.Text = cast.Length > 0 ? $"Cast  ·  {string.Join(", ", cast.Take(12).Select(person => person.Name))}" : "";
         DetailCast.Visibility = cast.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         DetailPlay.Visibility = !title.IsSeries || detailResume is not null ? Visibility.Visible : Visibility.Collapsed;
-        DetailPlay.Content = detailResume is null ? "▶  Play film" :
-            title.IsSeries ? $"▶  Resume S{detailResume.Title.SeasonNumber} E{detailResume.Title.EpisodeNumber}" : "▶  Resume film";
+        LucideMotion.SetButton(DetailPlay, "Play", detailResume is null ? "Play film" :
+            title.IsSeries ? $"Resume S{detailResume.Title.SeasonNumber} E{detailResume.Title.EpisodeNumber}" : "Resume film");
         EpisodeSection.Visibility = title.IsSeries ? Visibility.Visible : Visibility.Collapsed;
         UpdateMyListButton(title);
     }
 
-    private void UpdateMyListButton(Movie title) =>
-        WatchlistAction.Content = watchlist.Any(item => item.TitleKey == title.TitleKey) ? "✓ In My List" : "+ My List";
+    private void UpdateMyListButton(Movie title)
+    {
+        var saved = watchlist.Any(item => item.TitleKey == title.TitleKey);
+        LucideMotion.SetButton(WatchlistAction, saved ? "Check" : "Plus", saved ? "In My List" : "My List");
+    }
 
     private void WatchlistClicked(object sender, RoutedEventArgs args)
     {
-        if (selected is not { } title) return;
+        if (selected is { } title) ToggleWatchlist(title);
+    }
+
+    private void ToggleWatchlist(Movie title)
+    {
         if (watchlist.RemoveAll(item => item.TitleKey == title.TitleKey) == 0)
             watchlist.Insert(0, title with { SeasonNumber = null, EpisodeNumber = null, EpisodeTitle = null });
         try { SaveList(WatchlistFile, watchlist); }
         catch (IOException) { DetailStatus.Text = "My List could not be saved."; }
-        UpdateMyListButton(title);
+        if (selected?.TitleKey == title.TitleKey) UpdateMyListButton(title);
         RenderPersonalShelves();
     }
 

@@ -90,7 +90,8 @@ public sealed partial class MainWindow
         Shelves.Children.Clear();
         SetStatus("");
         CatalogView.ChangeView(null, 0, null, true);
-        var back = new Button { Content = "← Back" };
+        var back = new Button();
+        LucideMotion.SetButton(back, "ArrowLeft", "Back");
         back.Click += async (_, _) =>
         {
             if (from == SearchLanding || collectionId.HasValue)

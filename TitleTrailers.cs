@@ -32,7 +32,7 @@ public sealed partial class MainWindow
             core.IsMuted = trailerMuted;
             core.PostWebMessageAsString(trailerMuted ? "mute" : "unmute");
         }
-        TrailerAudio.Content = trailerMuted ? "Unmute trailer" : "Mute trailer";
+        LucideMotion.SetButton(TrailerAudio, trailerMuted ? "Volume2" : "VolumeX", trailerMuted ? "Unmute trailer" : "Mute trailer");
     }
 
     private async Task OpenTrailerAsync(bool muted)
@@ -44,7 +44,7 @@ public sealed partial class MainWindow
         TrailerHost.Visibility = Visibility.Visible;
         TrailerClose.Visibility = Visibility.Visible;
         trailerMuted = muted;
-        TrailerAudio.Content = muted ? "Unmute trailer" : "Mute trailer";
+        LucideMotion.SetButton(TrailerAudio, muted ? "Volume2" : "VolumeX", muted ? "Unmute trailer" : "Mute trailer");
         TrailerAudio.Visibility = Visibility.Visible;
         TrailerBrowser.Visibility = Visibility.Visible;
         TrailerBrowser.NavigateUri = new Uri($"https://www.youtube.com/watch?v={trailer.Key}");
@@ -57,6 +57,14 @@ public sealed partial class MainWindow
             await view.EnsureCoreWebView2Async();
             if (view != trailerView) return;
             var core = view.CoreWebView2;
+            SetWebViewContextMenu(view, core, () =>
+            {
+                var menu = new MenuFlyout();
+                menu.Items.Add(ContextItem(trailerMuted ? "Unmute trailer" : "Mute trailer", trailerMuted ? "Volume2" : "VolumeX",
+                    () => TrailerAudioClicked(TrailerAudio, new RoutedEventArgs())));
+                menu.Items.Add(ContextItem("Close trailer", "X", CloseTrailer));
+                return menu;
+            });
             core.IsMuted = trailerMuted;
             core.WebMessageReceived += (_, args) =>
             {

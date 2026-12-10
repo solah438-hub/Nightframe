@@ -7,6 +7,7 @@
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls"/>
+                <ResourceDictionary Source="ms-appx:///LucideGlyphs.xaml"/>
             </ResourceDictionary.MergedDictionaries>
             <ResourceDictionary.ThemeDictionaries>
                 <ResourceDictionary x:Key="Dark">
@@ -41,12 +42,59 @@
             </ResourceDictionary.ThemeDictionaries>
             <FontFamily x:Key="ContentControlThemeFontFamily">ms-appx:///Assets/Fonts/Inter.ttf#Inter</FontFamily>
             <FontFamily x:Key="DisplayFont">ms-appx:///Assets/Fonts/Geist.ttf#Geist</FontFamily>
+            <FontFamily x:Key="SymbolThemeFontFamily">ms-appx:///Assets/Icons/NightframeLucide.ttf#Nightframe Lucide</FontFamily>
+            <SolidColorBrush x:Key="NightframeButtonHoverTint" Color="#15FFE0AF"/>
+            <SolidColorBrush x:Key="NightframeButtonPressTint" Color="#28101819"/>
+            <Style TargetType="FontIcon">
+                <Setter Property="FontFamily" Value="{StaticResource LucideFont}"/>
+                <Setter Property="local:LucideMotion.Enabled" Value="True"/>
+            </Style>
             <Style TargetType="TextBlock">
                 <Setter Property="FontFamily" Value="{StaticResource ContentControlThemeFontFamily}"/>
             </Style>
             <Style x:Key="NightframeButton" TargetType="Button">
-                <Setter Property="CornerRadius" Value="8"/>
+                <Setter Property="CornerRadius" Value="10"/>
+                <Setter Property="Background" Value="{ThemeResource ButtonBackground}"/>
+                <Setter Property="BorderBrush" Value="{ThemeResource ButtonBorderBrush}"/>
+                <Setter Property="BorderThickness" Value="1"/>
+                <Setter Property="Foreground" Value="{ThemeResource ButtonForeground}"/>
+                <Setter Property="Padding" Value="13,8"/>
+                <Setter Property="HorizontalContentAlignment" Value="Center"/>
+                <Setter Property="VerticalContentAlignment" Value="Center"/>
+                <Setter Property="UseSystemFocusVisuals" Value="True"/>
                 <Setter Property="local:ControlMotion.Enabled" Value="True"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Grid x:Name="ButtonSurface" Background="Transparent">
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="CommonStates">
+                                        <VisualState x:Name="Normal"/>
+                                        <VisualState x:Name="PointerOver"/>
+                                        <VisualState x:Name="Pressed"/>
+                                        <VisualState x:Name="Disabled">
+                                            <VisualState.Setters>
+                                                <Setter Target="ButtonSurface.Opacity" Value=".48"/>
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
+                                <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                        BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}"/>
+                                <Border x:Name="NightframeHoverLayer" Background="{ThemeResource NightframeButtonHoverTint}"
+                                        CornerRadius="{TemplateBinding CornerRadius}" Opacity="0" IsHitTestVisible="False"/>
+                                <Border x:Name="NightframePressLayer" Background="{ThemeResource NightframeButtonPressTint}"
+                                        CornerRadius="{TemplateBinding CornerRadius}" Opacity="0" IsHitTestVisible="False"/>
+                                <ContentPresenter x:Name="ContentPresenter" Content="{TemplateBinding Content}"
+                                                  ContentTemplate="{TemplateBinding ContentTemplate}"
+                                                  ContentTransitions="{TemplateBinding ContentTransitions}"
+                                                  Foreground="{TemplateBinding Foreground}" Padding="{TemplateBinding Padding}"
+                                                  HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                  VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
             </Style>
             <Style TargetType="Button" BasedOn="{StaticResource NightframeButton}"/>
             <Style x:Key="PlayerButton" TargetType="Button" BasedOn="{StaticResource NightframeButton}">
@@ -57,10 +105,11 @@
                 <Setter Property="Foreground" Value="#EBC282"/>
                 <Setter Property="local:ControlMotion.Enabled" Value="True"/>
             </Style>
-            <Style TargetType="TextBox">
+            <Style x:Key="NightframeTextBox" TargetType="TextBox">
                 <Setter Property="CornerRadius" Value="8"/>
                 <Setter Property="local:ControlMotion.Enabled" Value="True"/>
             </Style>
+            <Style TargetType="TextBox" BasedOn="{StaticResource NightframeTextBox}"/>
             <Style TargetType="PasswordBox">
                 <Setter Property="CornerRadius" Value="8"/>
                 <Setter Property="local:ControlMotion.Enabled" Value="True"/>

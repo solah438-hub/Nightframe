@@ -146,7 +146,7 @@ public sealed partial class MainWindow
         if (playing is null) return;
         var compact = AppWindow.Presenter.Kind == AppWindowPresenterKind.CompactOverlay;
         AppWindow.SetPresenter(compact ? AppWindowPresenterKind.Default : AppWindowPresenterKind.CompactOverlay);
-        MiniPlayer.Content = compact ? "Mini player" : "Full window";
+        LucideMotion.SetButton(MiniPlayer, compact ? "Shrink" : "Expand", compact ? "Mini player" : "Full window");
     }
 
     private void PlayerShortcut(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)

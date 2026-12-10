@@ -163,8 +163,9 @@ public sealed partial class MainWindow
         SkipSegment.Visibility = active is not null && seekRequest is null ? Visibility.Visible : Visibility.Collapsed;
         FullscreenSkip.Visibility = SkipSegment.Visibility;
         if (active is null) return;
-        SkipSegment.Content = active.Kind == MarkerKind.Intro ? "Skip Intro" : "Skip Credits";
-        FullscreenSkip.Content = SkipSegment.Content;
+        var label = active.Kind == MarkerKind.Intro ? "Skip Intro" : "Skip Credits";
+        LucideMotion.SetButton(SkipSegment, "SkipForward", label);
+        LucideMotion.SetButton(FullscreenSkip, "SkipForward", label);
         ToolTipService.SetToolTip(SkipSegment, active.Source == MarkerSource.SkipDb ? "SkipDB" : "TheIntroDB");
     }
 

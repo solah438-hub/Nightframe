@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Windows.Security.Credentials;
 
 namespace Nightframe;
@@ -25,7 +26,8 @@ public sealed partial class MainWindow
     private bool MotionEnabled => settings.Motion && new Windows.UI.ViewManagement.UISettings().AnimationsEnabled;
     private string SettingsFile => Path.Combine(stateDirectory, "settings.json");
     private string settingsReturn = Home;
-    private bool settingsNeedReload;
+    private FrameworkElement? activeSettingsPanel;
+    private int lastSettingsCategory;
 
     private void LoadSettings()
     {
@@ -60,13 +62,10 @@ public sealed partial class MainWindow
         SelectDestination("Settings");
         CatalogView.Visibility = Visibility.Collapsed;
         SettingsPage.Visibility = Visibility.Visible;
-        SettingsPage.ChangeView(null, 0, null, true);
+        activeSettingsPanel = null;
+        SettingsCategories.Items.Clear();
         SettingsSections.Children.Clear();
-        var close = new Button { Content = "← Back to browsing" };
-        close.Click += async (_, _) => await ReturnFromSettingsAsync();
-        SettingsSections.Children.Add(close);
-        SettingsSections.Children.Add(new TextBlock { Text = "Settings", FontSize = 38 });
-        var catalogPanel = SettingsGroup("TMDB and cache");
+        var catalogPanel = SettingsGroup("TMDB and cache", "TMDB & cache", "Folder");
         var key = new PasswordBox { Header = "TMDB API key or read access token", Password = catalog.Credential, MaxWidth = 420, HorizontalAlignment = HorizontalAlignment.Left };
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap };
         var save = new Button { Content = "Save TMDB credential" };
@@ -86,7 +85,6 @@ public sealed partial class MainWindow
                 RemoveLegacyTmdbCredential();
                 catalog.Credential = key.Password = credential;
                 loadedPages.Clear();
-                settingsNeedReload = true;
                 status.Text = catalog.IsConnected ? "TMDB credential saved." : "TMDB disconnected.";
             }
             catch (System.ComponentModel.Win32Exception) { status.Text = "Windows Credential Manager could not save this change."; }
@@ -100,7 +98,6 @@ public sealed partial class MainWindow
             {
                 await NightframeCache.ReloadAsync();
                 loadedPages.Clear();
-                settingsNeedReload = true;
                 status.Text = "Catalog data and artwork will refresh as you browse.";
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { status.Text = "Cache refresh failed."; }
@@ -111,9 +108,9 @@ public sealed partial class MainWindow
         catalogPanel.Children.Add(cache);
         catalogPanel.Children.Add(status);
         catalogPanel.Children.Add(new HyperlinkButton { Content = "TMDB API settings", NavigateUri = new Uri("https://www.themoviedb.org/settings/api") });
-        catalogPanel.Children.Add(new TextBlock { Text = "Nightframe uses TMDB and is not endorsed or certified by TMDB.", TextWrapping = TextWrapping.Wrap });
+        catalogPanel.Children.Add(new TextBlock { Text = "This product uses the TMDB API but is not endorsed or certified by TMDB.", TextWrapping = TextWrapping.Wrap });
 
-        var playback = SettingsGroup("Playback");
+        var playback = SettingsGroup("Playback", "Playback", "Play");
         AddSettingToggle(playback, "Automatic provider failover", settings.AutoFailover, value => settings.AutoFailover = value);
         AddSettingToggle(playback, "Show cast when playback is paused", settings.PauseCast, value => settings.PauseCast = value);
         AddSettingToggle(playback, "Play muted previews in title details", settings.AutoTrailer, value => settings.AutoTrailer = value);
@@ -122,7 +119,7 @@ public sealed partial class MainWindow
             value => { settings.MarkerSource = value; SkipSource.SelectedIndex = value; });
         playback.Children.Add(new TextBlock { Text = "Shortcuts   Space Play/pause   ←/→ Seek   R Replay with captions   F Fullscreen   M Mini player   C Subtitles",
             TextWrapping = TextWrapping.Wrap });
-        var captions = SettingsGroup("Appearance and captions");
+        var captions = SettingsGroup("Appearance and captions", "Appearance", "Palette");
         AddSettingToggle(captions, "Interface animations", settings.Motion, value => ControlMotion.AllowMotion = settings.Motion = value);
         AddSettingToggle(captions, "Rotate the Home banner", settings.RotateHero, value => settings.RotateHero = value);
         AddSettingChoice(captions, "Local caption size", ["Small", "Standard", "Large", "Extra large"],
@@ -130,7 +127,7 @@ public sealed partial class MainWindow
             value => SubtitleText.FontSize = settings.CaptionSize = new[] { 17, 21, 26, 32 }[value]);
         AddSettingChoice(captions, "Episode layout", ["List view", "Grid view"], settings.EpisodeLayout,
             value => { settings.EpisodeLayout = value; EpisodeLayoutPicker.SelectedIndex = value; });
-        var categories = SettingsGroup("Films and Series shelves");
+        var categories = SettingsGroup("Films and Series shelves", "Catalog shelves", "LayoutDashboard");
         foreach (var (name, label) in OptionalShelves)
             AddSettingToggle(categories, label, !settings.HiddenShelves.Contains(name), value =>
             {
@@ -138,10 +135,11 @@ public sealed partial class MainWindow
                 else settings.HiddenShelves.Add(name);
                 loadedPages.Remove("Series");
                 loadedPages.Remove("Films");
-                settingsNeedReload = true;
             });
         AddUpdateSettings();
-        FadeIn(SettingsSections, .55);
+        UpdateSettingsLayout(SettingsPage.ActualWidth);
+        SettingsCategories.SelectedIndex = Math.Clamp(lastSettingsCategory, 0, SettingsCategories.Items.Count - 1);
+        FadeIn(SettingsPage, .65);
     }
 
     private static void RemoveLegacyTmdbCredential()
@@ -154,31 +152,87 @@ public sealed partial class MainWindow
         catch (Exception ex) when (ex.HResult == unchecked((int)0x80070490)) { }
     }
 
-    private async Task ReturnFromSettingsAsync()
+    private async void SettingsBackClicked(object sender, RoutedEventArgs args) => await ReturnFromSettingsAsync();
+
+    private Task ReturnFromSettingsAsync() => BrowseAsync(settingsReturn);
+
+    private void SettingsSizeChanged(object sender, SizeChangedEventArgs args) => UpdateSettingsLayout(args.NewSize.Width);
+
+    private void UpdateSettingsLayout(double width)
     {
-        var destination = settingsReturn;
-        if (settingsNeedReload) settingsNeedReload = false;
-        await BrowseAsync(destination);
+        var compact = width is > 0 and < 670;
+        SettingsCategoryColumn.Width = new GridLength(compact ? 73 : 232);
+        SettingsPage.Padding = compact ? new Thickness(10, 14, 10, 14) : new Thickness(24, 20, 24, 20);
+        SettingsPage.ColumnSpacing = compact ? 10 : 18;
+        SettingsSections.Padding = compact ? new Thickness(16, 20, 16, 26) : new Thickness(30, 26, 30, 36);
+        SettingsHeading.Visibility = SettingsBackLabel.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        foreach (var item in SettingsCategories.Items.OfType<ListViewItem>())
+        {
+            if (item.Content is not StackPanel row) continue;
+            row.Children[1].Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        }
     }
 
-    private StackPanel SettingsGroup(string title)
+    private void SettingsCategoryChanged(object sender, SelectionChangedEventArgs args)
     {
-        var group = new StackPanel { Spacing = 10, Padding = new Thickness(20), Children = { Heading(title) } };
-        SettingsSections.Children.Add(new Border { CornerRadius = new CornerRadius(13), Background = ArtworkPlaceholder, Child = group });
+        if (SettingsCategories.SelectedItem is not ListViewItem { Tag: FrameworkElement panel }) return;
+        if (activeSettingsPanel is not null) activeSettingsPanel.Visibility = Visibility.Collapsed;
+        lastSettingsCategory = SettingsCategories.SelectedIndex;
+        activeSettingsPanel = panel;
+        panel.Visibility = Visibility.Visible;
+        SettingsScroll.UpdateLayout();
+        SettingsScroll.ChangeView(null, 0, null, true);
+        FadeIn(panel, .35);
+    }
+
+    private StackPanel SettingsGroup(string title, string navigationLabel, string iconName)
+    {
+        var heading = new TextBlock { Text = title, FontSize = 31, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            FontFamily = (FontFamily)Application.Current.Resources["DisplayFont"], TextWrapping = TextWrapping.Wrap };
+        heading.Margin = new Thickness(0, 0, 0, 8);
+        var group = new StackPanel { Spacing = 10, Visibility = Visibility.Collapsed, Children = { heading } };
+        SettingsSections.Children.Add(group);
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10,
+            Children =
+            {
+                LucideMotion.Create(iconName),
+                new TextBlock { Text = navigationLabel, FontSize = 14, VerticalAlignment = VerticalAlignment.Center }
+            } };
+        var item = new ListViewItem { Tag = group, Content = row, Margin = new Thickness(0, 1, 0, 1),
+            Padding = new Thickness(10, 10, 8, 10), MinHeight = 44 };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(item, navigationLabel);
+        ToolTipService.SetToolTip(item, navigationLabel);
+        SettingsCategories.Items.Add(item);
         return group;
     }
 
     private void AddSettingToggle(StackPanel group, string label, bool current, Action<bool> update)
     {
-        var toggle = new ToggleSwitch { Header = label, IsOn = current };
+        var toggle = new ToggleSwitch { IsOn = current, OnContent = null, OffContent = null, MinWidth = 0 };
         toggle.Toggled += (_, _) => { update(toggle.IsOn); SaveSettings(); };
-        group.Children.Add(toggle);
+        AddSettingRow(group, label, toggle);
     }
 
     private void AddSettingChoice(StackPanel group, string label, string[] choices, int current, Action<int> update)
     {
-        var field = new ComboBox { Header = label, ItemsSource = choices, SelectedIndex = Math.Clamp(current, 0, choices.Length - 1) };
+        var field = new ComboBox { MinWidth = 116, ItemsSource = choices, SelectedIndex = Math.Clamp(current, 0, choices.Length - 1) };
         field.SelectionChanged += (_, _) => { if (field.SelectedIndex >= 0) { update(field.SelectedIndex); SaveSettings(); } };
-        group.Children.Add(field);
+        AddSettingRow(group, label, field);
+    }
+
+    private static void AddSettingRow(StackPanel group, string label, Control control)
+    {
+        var row = new Grid { ColumnSpacing = 16 };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.Children.Add(new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap,
+            VerticalAlignment = VerticalAlignment.Center });
+        control.VerticalAlignment = VerticalAlignment.Center;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(control, label);
+        Grid.SetColumn(control, 1);
+        row.Children.Add(control);
+        group.Children.Add(new Border { Child = row, Padding = new Thickness(16, 9, 16, 9), MinHeight = 53,
+            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 24, 37, 40)),
+            CornerRadius = new CornerRadius(8) });
     }
 }

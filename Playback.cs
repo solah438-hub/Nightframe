@@ -31,7 +31,7 @@ public sealed partial class MainWindow
         Provider.ItemsSource = ProviderNames;
         NowPlaying.Text = movie.PlaybackTitle;
         NextEpisodeButton.Visibility = movie.IsSeries ? Visibility.Visible : Visibility.Collapsed;
-        MiniPlayer.Content = "Mini player";
+        LucideMotion.SetButton(MiniPlayer, "Shrink", "Mini player");
         CatalogView.Visibility = Visibility.Collapsed;
         PlayerView.Visibility = Visibility.Visible;
         var args = Environment.GetCommandLineArgs();
@@ -159,7 +159,7 @@ public sealed partial class MainWindow
             var core = view.CoreWebView2;
             core.Settings.AreHostObjectsAllowed = false;
             core.Settings.AreDevToolsEnabled = false;
-            core.Settings.AreDefaultContextMenusEnabled = false;
+            SetWebViewContextMenu(view, core, PlayerContextMenu);
             core.SetVirtualHostNameToFolderMapping("nightframe.example",
                 Path.Combine(AppContext.BaseDirectory, "Assets"), CoreWebView2HostResourceAccessKind.Deny);
             core.NavigationStarting += (_, e) =>

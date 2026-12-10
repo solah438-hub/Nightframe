@@ -109,7 +109,8 @@ public sealed partial class MainWindow
             return;
         }
         CatalogView.ChangeView(null, 0, null, true);
-        var back = new Button { Content = "← Back" };
+        var back = new Button();
+        LucideMotion.SetButton(back, "ArrowLeft", "Back");
         back.Click += async (_, _) =>
         {
             if (from == SearchLanding) { Search.Text = ""; OpenSearchLanding(); }

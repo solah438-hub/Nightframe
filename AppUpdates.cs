@@ -30,7 +30,7 @@ public sealed partial class MainWindow
 
     private void AddUpdateSettings()
     {
-        var panel = SettingsGroup("Nightframe updates");
+        var panel = SettingsGroup("Nightframe updates", "Updates", "RefreshCw");
         panel.Children.Add(new TextBlock { Text = $"Installed version {AppVersion}" });
         updateLabel = new TextBlock { TextWrapping = TextWrapping.Wrap };
         panel.Children.Add(updateLabel);

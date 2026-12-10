@@ -95,7 +95,8 @@ public sealed partial class MainWindow
                 var aspect = item.Height > 0 ? $"  ·  {(double)item.Width / item.Height:F2}:1  ·  {item.Width}×{item.Height}" : "";
                 label = $"{runtime:h\\:mm\\:ss}{aspect}  ·  {(item.Identity is null ? "Unverified asset" : "Direct asset")}";
             }
-            var button = new Button { Content = $"{name}  ·  {label}" + (index == Provider.SelectedIndex ? "  ✓" : ""), HorizontalAlignment = HorizontalAlignment.Stretch };
+            var button = new Button { Content = $"{name}  ·  {label}", HorizontalAlignment = HorizontalAlignment.Stretch };
+            if (index == Provider.SelectedIndex) LucideMotion.SetButton(button, "Check", $"{name}  ·  {label}");
             button.Click += (_, _) =>
             {
                 dialog.Hide();

@@ -11,6 +11,32 @@ public sealed partial class MainWindow
     private ulong captionClick;
     private Windows.Foundation.Point captionPosition;
 
+    private void FitLaunchWindowToMonitor()
+    {
+        var handle = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        var dpi = GetDpiForWindow(handle);
+        var display = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary);
+        if (GetCursorPos(out var position))
+        {
+            display = DisplayArea.GetFromPoint(position, DisplayAreaFallback.Primary);
+            var monitor = MonitorFromPoint(position, 2);
+            if (monitor != IntPtr.Zero && GetDpiForMonitor(monitor, 0, out var monitorDpi, out _) == 0) dpi = monitorDpi;
+        }
+        AppWindow.MoveAndResize(CalculateLaunchRect(display.WorkArea, (dpi == 0 ? 96 : dpi) / 96d));
+    }
+
+    internal static Windows.Graphics.RectInt32 CalculateLaunchRect(Windows.Graphics.RectInt32 area, double scale)
+    {
+        var monitorRatio = (double)area.Width / area.Height;
+        var windowRatio = Math.Clamp(monitorRatio, .95, 2.05);
+        var maxWidth = Math.Min(area.Width * .9, 1720 * scale);
+        var maxHeight = Math.Min(area.Height * .9, 1040 * scale);
+        var width = (int)Math.Round(Math.Min(maxWidth, maxHeight * windowRatio));
+        var height = (int)Math.Round(width / windowRatio);
+        return new Windows.Graphics.RectInt32(area.X + (area.Width - width) / 2,
+            area.Y + (area.Height - height) / 2, width, height);
+    }
+
     private void ConfigureWindowFrame()
     {
         RefreshWindowFrame();
@@ -46,7 +72,7 @@ public sealed partial class MainWindow
         if (AppWindow.Presenter is not OverlappedPresenter presenter) return;
         if (presenter.HasTitleBar) presenter.SetBorderAndTitleBar(true, false);
         var maximized = presenter.State == OverlappedPresenterState.Maximized;
-        MaximizeGlyph.Glyph = maximized ? "\uE923" : "\uE922";
+        MaximizeGlyph.Glyph = LucideMotion.Glyph(maximized ? "Copy" : "Maximize");
         var label = maximized ? "Restore" : "Maximize";
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(MaximizeButton, label);
         ToolTipService.SetToolTip(MaximizeButton, label);
@@ -102,4 +128,16 @@ public sealed partial class MainWindow
 
     [DllImport("user32.dll")]
     private static extern uint GetDoubleClickTime();
+
+    [DllImport("user32.dll")]
+    private static extern bool GetCursorPos(out Windows.Graphics.PointInt32 position);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromPoint(Windows.Graphics.PointInt32 position, uint flags);
+
+    [DllImport("shcore.dll")]
+    private static extern int GetDpiForMonitor(IntPtr monitor, int type, out uint x, out uint y);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(IntPtr window);
 }
