@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://www.youtube.com https://s.ytimg.com; style-src 'unsafe-inline'; frame-src https://www.youtube-nocookie.com">
+<title>Nightframe trailer</title>
+<style>html,body{height:100%;margin:0;background:#000}iframe{display:block;width:100%;height:100%;border:0}</style>
+<iframe id="trailer" title="Trailer" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>
+<script>
+ const query=new URLSearchParams(location.search);
+ const id=query.get('id')||'';
+ if (/^[A-Za-z0-9_-]{11}$/.test(id)) {
+   let muted=query.get('mute')==='1';
+   let player;
+   function applyAudio() {
+     if (!player || !player.mute) return;
+     if (muted) player.mute(); else player.unMute();
+   }
+   document.getElementById('trailer').src='https://www.youtube-nocookie.com/embed/'+id+
+     '?autoplay=1&playsinline=1&rel=0&enablejsapi=1&origin='+encodeURIComponent(location.origin)+'&mute='+(muted?'1':'0');
+   window.onYouTubeIframeAPIReady=()=>{
+     player=new YT.Player('trailer',{events:{
+       onReady:applyAudio,
+       onStateChange:event=>{ if(event.data===1) window.chrome?.webview?.postMessage('playing'); },
+       onError:event=>window.chrome?.webview?.postMessage('error:'+String(event.data))
+     }});
+   };
+   window.chrome?.webview?.addEventListener('message',event=>{
+     if (event.data!=='mute' && event.data!=='unmute') return;
+     muted=event.data==='mute';
+     applyAudio();
+   });
+   const api=document.createElement('script');
+   api.src='https://www.youtube.com/iframe_api';
+   document.head.appendChild(api);
+ }
+</script>
+</html>

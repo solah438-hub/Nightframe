@@ -1,0 +1,331 @@
+<Window x:Class="Nightframe.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:muxc="using:Microsoft.UI.Xaml.Controls"
+    Title="Nightframe">
+    <Grid x:Name="Root" RequestedTheme="Dark" Background="#0B1012">
+        <Grid.KeyboardAccelerators>
+            <KeyboardAccelerator Key="Escape" Invoked="EscapeInvoked"/>
+            <KeyboardAccelerator Key="Space" Invoked="PlayerShortcut"/>
+            <KeyboardAccelerator Key="Left" Invoked="PlayerShortcut"/>
+            <KeyboardAccelerator Key="Right" Invoked="PlayerShortcut"/>
+            <KeyboardAccelerator Key="F" Invoked="PlayerShortcut"/>
+            <KeyboardAccelerator Key="M" Invoked="PlayerShortcut"/>
+            <KeyboardAccelerator Key="C" Invoked="PlayerShortcut"/>
+            <KeyboardAccelerator Key="R" Invoked="PlayerShortcut"/>
+        </Grid.KeyboardAccelerators>
+        <Grid.Resources>
+            <LinearGradientBrush x:Key="DetailGradient" StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#00121B1E" Offset="0.4"/>
+                <GradientStop Color="#FF121B1E" Offset="1"/>
+            </LinearGradientBrush>
+            <Style x:Key="CaptionButton" TargetType="Button" BasedOn="{StaticResource NightframeButton}">
+                <Setter Property="Width" Value="37"/>
+                <Setter Property="Height" Value="28"/>
+                <Setter Property="Padding" Value="0"/>
+                <Setter Property="BorderThickness" Value="0"/>
+                <Setter Property="CornerRadius" Value="7"/>
+                <Setter Property="Background" Value="Transparent"/>
+                <Setter Property="Foreground" Value="#D5E1DE"/>
+            </Style>
+        </Grid.Resources>
+        <Grid.RowDefinitions>
+            <RowDefinition x:Name="CaptionRow" Height="40"/>
+            <RowDefinition x:Name="NavigationRow" Height="62"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <Grid x:Name="CaptionStrip" Background="#101819" BorderBrush="#263638" BorderThickness="0,0,0,1">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <Grid x:Name="CaptionGrab" Background="Transparent" PointerPressed="CaptionPressed">
+                <StackPanel Orientation="Horizontal" Margin="17,0" VerticalAlignment="Center" Spacing="8" IsHitTestVisible="False">
+                    <Image Source="ms-appx:///Assets/Nightframe.png" Width="24" Height="24"/>
+                    <TextBlock Text="Nightframe" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Grid>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" Margin="0,0,6,0" VerticalAlignment="Center">
+                <Button Style="{StaticResource CaptionButton}" Click="MinimizeClicked" AutomationProperties.Name="Minimize" ToolTipService.ToolTip="Minimize">
+                    <FontIcon Glyph="&#xE921;" FontFamily="Segoe Fluent Icons" FontSize="11"/>
+                </Button>
+                <Button x:Name="MaximizeButton" Style="{StaticResource CaptionButton}" Click="MaximizeClicked" AutomationProperties.Name="Maximize" ToolTipService.ToolTip="Maximize">
+                    <FontIcon x:Name="MaximizeGlyph" Glyph="&#xE922;" FontFamily="Segoe Fluent Icons" FontSize="11"/>
+                </Button>
+                <Button Style="{StaticResource CaptionButton}" Click="CloseWindowClicked" AutomationProperties.Name="Close window" ToolTipService.ToolTip="Close">
+                    <Button.Resources>
+                        <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#B03843"/>
+                        <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#8E2730"/>
+                    </Button.Resources>
+                    <FontIcon Glyph="&#xE8BB;" FontFamily="Segoe Fluent Icons" FontSize="11"/>
+                </Button>
+            </StackPanel>
+        </Grid>
+        <Grid x:Name="NavigationStrip" Grid.Row="1" Padding="20,0" Background="#101719" ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <ScrollViewer HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Hidden"
+                          VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled" VerticalAlignment="Center">
+                <StackPanel x:Name="Navigation" Orientation="Horizontal" Spacing="1">
+                    <Button Content="Home" Click="NavClicked" Padding="10,7" Background="Transparent" BorderThickness="0"/>
+                    <Button Content="Series" Click="NavClicked" Padding="10,7" Background="Transparent" BorderThickness="0"/>
+                    <Button Content="Films" Click="NavClicked" Padding="10,7" Background="Transparent" BorderThickness="0"/>
+                    <Button Content="New &amp; Popular" Click="NavClicked" Padding="10,7" Background="Transparent" BorderThickness="0"/>
+                    <Button Content="My Nightframe" Click="NavClicked" Padding="10,7" Background="Transparent" BorderThickness="0"/>
+                </StackPanel>
+            </ScrollViewer>
+            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Spacing="4">
+                <AutoSuggestBox x:Name="Search" Width="212"
+                                PlaceholderText="Search films and series" TextMemberPath="Title"
+                                GotFocus="SearchFocused" TextChanged="SearchTextChanged" QuerySubmitted="SearchSubmitted">
+                    <AutoSuggestBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding PlaybackTitle}"/></DataTemplate></AutoSuggestBox.ItemTemplate>
+                </AutoSuggestBox>
+                <Button x:Name="SubmitSearch" AutomationProperties.Name="Search" ToolTipService.ToolTip="Search" Click="SearchClicked">
+                    <FontIcon Glyph="&#xE721;" FontSize="15"/>
+                </Button>
+            </StackPanel>
+            <Button x:Name="SettingsButton" Grid.Column="3" Click="SettingsClicked" ToolTipService.ToolTip="Settings" AutomationProperties.Name="Settings">
+                <FontIcon Glyph="&#xE713;" FontSize="15"/>
+            </Button>
+        </Grid>
+
+        <ScrollViewer x:Name="CatalogView" Grid.Row="2" VerticalScrollBarVisibility="Auto">
+            <StackPanel Padding="26,22,26,36" Spacing="24">
+                <Grid x:Name="Hero" Height="410" CornerRadius="18">
+                    <Grid.Background><SolidColorBrush Color="#182728"/></Grid.Background>
+                    <Image Source="ms-appx:///Assets/Arrival.png" Stretch="UniformToFill"/>
+                    <Image x:Name="HeroPrevious" Stretch="UniformToFill"/>
+                    <Image x:Name="HeroImage" Stretch="UniformToFill" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
+                    <Rectangle IsHitTestVisible="False">
+                        <Rectangle.Fill>
+                            <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
+                                <GradientStop Color="#F6091113" Offset="0"/>
+                                <GradientStop Color="#C2091113" Offset="0.35"/>
+                                <GradientStop Color="#19091113" Offset="0.82"/>
+                            </LinearGradientBrush>
+                        </Rectangle.Fill>
+                    </Rectangle>
+                    <StackPanel x:Name="HeroCopy" Margin="36,0,24,34" MaxWidth="475" HorizontalAlignment="Left" VerticalAlignment="Bottom" Spacing="13">
+                        <TextBlock x:Name="HeroMeta" Foreground="#EBC282" FontWeight="SemiBold"/>
+                        <TextBlock x:Name="HeroTitle" FontFamily="{StaticResource DisplayFont}" FontSize="49" FontWeight="SemiBold" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock x:Name="HeroOverview" Foreground="#DFE5E3" FontSize="15" TextWrapping="Wrap" MaxLines="5" TextTrimming="CharacterEllipsis"/>
+                        <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,7,0,0">
+                            <Button x:Name="HeroAction" Click="HeroClicked" Padding="19,10" Background="#EBC282" Foreground="#142022" FontWeight="SemiBold"/>
+                        </StackPanel>
+                    </StackPanel>
+                    <StackPanel x:Name="HeroControls" Orientation="Horizontal" Spacing="6" Margin="14"
+                                HorizontalAlignment="Right" VerticalAlignment="Bottom" Visibility="Collapsed">
+                        <Button Content="‹" Click="PreviousHeroClicked" AutomationProperties.Name="Previous featured title"/>
+                        <TextBlock x:Name="HeroIndex" VerticalAlignment="Center" Margin="6,0"/>
+                        <Button Content="›" Click="NextHeroClicked" AutomationProperties.Name="Next featured title"/>
+                    </StackPanel>
+                </Grid>
+                <TextBlock x:Name="Status" Foreground="#EBC282" TextWrapping="Wrap" Visibility="Collapsed"/>
+                <Grid x:Name="LibraryHeader" Visibility="Collapsed">
+                    <TextBlock Text="My Nightframe" FontSize="30" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    <Button x:Name="ReloadCacheButton" HorizontalAlignment="Right" Click="ReloadCacheClicked"
+                            Padding="13,8" CornerRadius="8" BorderBrush="#866C49" Foreground="#EBC282" Background="#202624">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon Glyph="&#xE72C;" FontSize="13"/>
+                            <TextBlock Text="Reload Cache"/>
+                        </StackPanel>
+                    </Button>
+                </Grid>
+                <ContentControl x:Name="CatalogLoading" HorizontalContentAlignment="Stretch" Visibility="Collapsed"/>
+                <StackPanel x:Name="Shelves" Spacing="28"/>
+            </StackPanel>
+        </ScrollViewer>
+
+        <ScrollViewer x:Name="SettingsPage" Grid.Row="2" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+            <StackPanel x:Name="SettingsSections" MaxWidth="850" HorizontalAlignment="Stretch" Padding="26,24,26,40" Spacing="16"/>
+        </ScrollViewer>
+        <Grid x:Name="DetailOverlay" Grid.Row="1" Grid.RowSpan="2" Canvas.ZIndex="5" Visibility="Collapsed"
+              Background="Transparent">
+            <Border Background="#CF050809" PointerPressed="DetailBackdropPressed"/>
+            <Border x:Name="DetailSheet" Margin="20" MaxWidth="880" MaxHeight="810" CornerRadius="18"
+                    BorderBrush="#324145" BorderThickness="1" Background="#121B1E">
+                <Border.RenderTransform><TranslateTransform/></Border.RenderTransform>
+                <Grid>
+                    <ScrollViewer x:Name="DetailScroll" VerticalScrollBarVisibility="Auto">
+                        <StackPanel Spacing="16">
+                            <Grid x:Name="DetailBanner" Height="245" Background="#243438">
+                                <Image Source="ms-appx:///Assets/Arrival.png" Stretch="UniformToFill" Opacity=".46"/>
+                                <Image x:Name="DetailBackdrop" Stretch="UniformToFill"/>
+                                <Rectangle Fill="{StaticResource DetailGradient}"/>
+                                <Border x:Name="TrailerHost" Visibility="Collapsed" Background="Black"/>
+                                <Button x:Name="TrailerClose" Visibility="Collapsed" Content="Close trailer" Click="TrailerCloseClicked"
+                                        HorizontalAlignment="Left" VerticalAlignment="Top" Margin="14"/>
+                                <Button x:Name="TrailerAudio" Visibility="Collapsed" Content="Mute trailer" Click="TrailerAudioClicked"
+                                        HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="14"/>
+                                <HyperlinkButton x:Name="TrailerBrowser" Visibility="Collapsed" Content="Open trailer in browser"
+                                                 HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="14"/>
+                            </Grid>
+                            <StackPanel Padding="26,0,26,28" Spacing="16">
+                                <Grid ColumnSpacing="17">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="98"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Border Background="#243438" CornerRadius="7" Width="98" Height="141" VerticalAlignment="Top">
+                                        <Image x:Name="DetailPoster" Stretch="UniformToFill"/>
+                                    </Border>
+                                    <StackPanel Grid.Column="1" Spacing="8">
+                                        <TextBlock x:Name="DetailTitle" FontSize="34" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                        <TextBlock x:Name="DetailMeta" Foreground="#EBC282" TextWrapping="Wrap"/>
+                                        <TextBlock x:Name="DetailTagline" Foreground="#CFDCDA" TextWrapping="Wrap" FontStyle="Italic"/>
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <Button x:Name="DetailPlay" Content="▶  Play" Click="DetailPlayClicked" Background="#EBC282" Foreground="#142022"/>
+                                            <Button x:Name="WatchlistAction" Content="+ My List" Click="WatchlistClicked"/>
+                                            <Button x:Name="TrailerPlay" Content="Play trailer" Click="TrailerPlayClicked" Visibility="Collapsed"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Grid>
+                                <TextBlock x:Name="DetailOverview" TextWrapping="Wrap" FontSize="15"/>
+                                <TextBlock x:Name="DetailCast" TextWrapping="Wrap" Foreground="#B9C9C6"/>
+                                <TextBlock x:Name="DetailStatus" TextWrapping="Wrap" Foreground="#EBC282"/>
+                                <StackPanel x:Name="EpisodeSection" Spacing="12" Visibility="Collapsed">
+                                    <TextBlock Text="Episodes" FontSize="23" FontWeight="SemiBold"/>
+                                    <StackPanel Orientation="Horizontal" Spacing="10">
+                                        <ComboBox x:Name="SeasonPicker" SelectionChanged="SeasonChanged" DisplayMemberPath="Name"
+                                                  DropDownOpened="SeasonDropDownOpened" BringIntoViewRequested="SeasonBringIntoViewRequested"
+                                                  AutomationProperties.Name="Season"/>
+                                        <ComboBox x:Name="EpisodeLayoutPicker" SelectedIndex="0" SelectionChanged="EpisodeLayoutChanged"
+                                                  AutomationProperties.Name="Episode layout">
+                                            <x:String>List view</x:String>
+                                            <x:String>Grid view</x:String>
+                                        </ComboBox>
+                                    </StackPanel>
+                                    <StackPanel x:Name="EpisodeRows" Spacing="8"/>
+                                </StackPanel>
+                                <StackPanel x:Name="CollectionShelves" Spacing="8"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+                    <ContentControl x:Name="DetailLoading" HorizontalContentAlignment="Stretch"
+                                    VerticalContentAlignment="Top" Visibility="Collapsed"/>
+                    <Button Click="CloseDetailClicked" HorizontalAlignment="Right" VerticalAlignment="Top"
+                            Margin="13" Content="✕" AutomationProperties.Name="Close details" />
+                </Grid>
+            </Border>
+        </Grid>
+
+        <Grid x:Name="PlayerView" Grid.Row="2" Visibility="Collapsed" Background="#070B0D" Padding="22,14,22,18" RowSpacing="10"
+              PointerMoved="PlayerPointerMoved">
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <Grid x:Name="PlayerToolbar" ColumnSpacing="10">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <Button Content="←  Back" Style="{StaticResource PlayerButton}" Click="ClosePlayerClicked"/>
+                <TextBlock x:Name="NowPlaying" Grid.Column="1" FontSize="21" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                <ComboBox x:Name="Provider" Grid.Column="2" MinWidth="112" SelectionChanged="ProviderChanged" AutomationProperties.Name="Playback provider"/>
+                <Button Grid.Column="3" Content="Next source" Style="{StaticResource PlayerButton}" Click="NextSourceClicked"/>
+            </Grid>
+            <Border Grid.Row="1" Background="Black" CornerRadius="12" x:Name="PlayerHost"/>
+            <Button Grid.Row="1" x:Name="ExitCompactButton" Visibility="Collapsed"
+                    HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8"
+                    Content="Full window" Click="MiniPlayerClicked" />
+            <ContentControl Grid.Row="1" x:Name="PlayerLoading" HorizontalContentAlignment="Stretch"
+                            VerticalContentAlignment="Stretch" IsHitTestVisible="False" Visibility="Collapsed"/>
+            <Border Grid.Row="1" x:Name="SubtitleOverlay" Visibility="Collapsed" IsHitTestVisible="False"
+                    HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="22,0,22,64"
+                    Background="#E0101719" CornerRadius="7" Padding="14,7">
+                <TextBlock x:Name="SubtitleText" Foreground="White" FontSize="21" FontWeight="SemiBold"
+                           TextAlignment="Center" TextWrapping="Wrap" MaxWidth="860"/>
+            </Border>
+            <Border Grid.Row="1" x:Name="PauseCastPanel" Visibility="Collapsed" VerticalAlignment="Top" Margin="12"
+                    Background="#EC10191C" CornerRadius="12" Padding="16">
+                <StackPanel Spacing="9">
+                    <Grid>
+                        <TextBlock Text="Cast" FontSize="20" VerticalAlignment="Center"/>
+                        <Button Content="Dismiss" Click="DismissCastClicked" HorizontalAlignment="Right"/>
+                    </Grid>
+                    <ScrollViewer HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Hidden"
+                                  VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
+                        <StackPanel x:Name="CastStrip" Orientation="Horizontal" Spacing="10"/>
+                    </ScrollViewer>
+                </StackPanel>
+            </Border>
+            <Border Grid.Row="1" x:Name="FullscreenChrome" Visibility="Collapsed" CornerRadius="12"
+                    Background="#EC142023" BorderBrush="#645944" BorderThickness="1"
+                    HorizontalAlignment="Stretch" VerticalAlignment="Bottom" MaxWidth="740" Margin="22,0,22,14" Padding="13,8">
+                <StackPanel Spacing="6">
+                    <ProgressBar x:Name="FullscreenProgress" Minimum="0" Maximum="100" Foreground="#EBC282" IsHitTestVisible="False"/>
+                    <Grid ColumnSpacing="9">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                            <Button Content="−10s" Style="{StaticResource PlayerButton}" Click="BackTenClicked"/>
+                            <Button Content="Play / pause" Style="{StaticResource PlayerButton}" Click="PlayPauseClicked"/>
+                            <Button Content="+10s" Style="{StaticResource PlayerButton}" Click="ForwardTenClicked"/>
+                            <Button Content="Replay with captions" Style="{StaticResource PlayerButton}" Click="ReplayCaptionsClicked"/>
+                            <Button x:Name="FullscreenSkip" Visibility="Collapsed" Style="{StaticResource PlayerButton}"
+                                    Background="#EBC282" Foreground="#152022" Click="SkipSegmentClicked"/>
+                            <Button x:Name="FullscreenCaptions" Content="Subtitles" Style="{StaticResource PlayerButton}"
+                                    Click="FullscreenCaptionsClicked"/>
+                            <TextBlock x:Name="FullscreenTime" VerticalAlignment="Center" Margin="6,0"/>
+                        </StackPanel>
+                        <Button Grid.Column="1" Content="Exit fullscreen" Style="{StaticResource PlayerButton}" Click="ExitFullscreenClicked"/>
+                    </Grid>
+                </StackPanel>
+            </Border>
+            <Grid x:Name="PlayerActions" Grid.Row="2" ColumnSpacing="10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Spacing="4">
+                    <TextBlock x:Name="PlayerStatus" Foreground="#A9BABA" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                    <ScrollViewer HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Hidden" VerticalScrollMode="Disabled">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <Button Content="Replay with captions" Style="{StaticResource PlayerButton}" Click="ReplayCaptionsClicked" ToolTipService.ToolTip="Rewind 10 seconds with captions"/>
+                            <Button Content="Editions" Style="{StaticResource PlayerButton}" Click="EditionsClicked"/>
+                            <Button x:Name="ChaptersButton" Style="{StaticResource PlayerButton}" Content="Chapters" Click="ChaptersClicked"/>
+                            <Button Content="Fullscreen" Style="{StaticResource PlayerButton}" Click="FullscreenClicked"/>
+                        </StackPanel>
+                    </ScrollViewer>
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <Button Content="−10s" Style="{StaticResource PlayerButton}" Click="BackTenClicked" AutomationProperties.Name="Back 10 seconds"/>
+                        <Button Content="Play / pause" Style="{StaticResource PlayerButton}" Click="PlayPauseClicked"/>
+                        <Button Content="+10s" Style="{StaticResource PlayerButton}" Click="ForwardTenClicked" AutomationProperties.Name="Forward 10 seconds"/>
+                        <Button x:Name="MiniPlayer" Content="Mini player" Click="MiniPlayerClicked"/>
+                        <Button Content="Diagnostics" Click="DiagnosticsClicked"/>
+                        <Button x:Name="NextEpisodeButton" Content="Next episode" Click="NextEpisodeClicked" Visibility="Collapsed"/>
+                    </StackPanel>
+                </StackPanel>
+                <Button Grid.Column="1" x:Name="SkipSegment" Click="SkipSegmentClicked"
+                        Visibility="Collapsed" Background="#EBC282" Foreground="#142022" Padding="16,8" />
+                <ComboBox Grid.Column="2" x:Name="SkipSource" SelectedIndex="0" SelectionChanged="SkipSourceChanged"
+                          AutomationProperties.Name="Skip timestamp source" ToolTipService.ToolTip="Skip timestamp source">
+                    <x:String>Auto · Skip markers</x:String>
+                    <x:String>SkipDB</x:String>
+                    <x:String>TheIntroDB</x:String>
+                    <x:String>Skip markers off</x:String>
+                </ComboBox>
+                <Button Grid.Column="3" x:Name="SubtitleButton" Content="Subtitles" Style="{StaticResource PlayerButton}">
+                    <Button.Flyout>
+                        <Flyout x:Name="SubtitleMenu">
+                            <StackPanel Width="290" Spacing="10">
+                                <TextBlock Text="Local subtitles" FontSize="18" FontWeight="SemiBold"/>
+                                <TextBlock x:Name="SubtitleFileLabel" Text="No local subtitles loaded" TextTrimming="CharacterEllipsis"/>
+                                <Button Content="Load SRT or VTT…" Click="PickSubtitleClicked"/>
+                                <StackPanel x:Name="SubtitleTiming" Spacing="8" Opacity=".5">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <TextBlock Text="Timing offset"/>
+                                        <TextBlock x:Name="SubtitleOffset" Text="0.00 s" Foreground="#EBC282"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <Button x:Name="SubtitleEarlier" IsEnabled="False" Content="Earlier" Click="SubtitleEarlierClicked" ToolTipService.ToolTip="Show subtitles 0.25 seconds earlier"/>
+                                        <Button x:Name="SubtitleLater" IsEnabled="False" Content="Later" Click="SubtitleLaterClicked" ToolTipService.ToolTip="Show subtitles 0.25 seconds later"/>
+                                        <Button x:Name="SubtitleReset" IsEnabled="False" Content="Reset" Click="SubtitleResetClicked"/>
+                                    </StackPanel>
+                                </StackPanel>
+                                <Button x:Name="StopSubtitles" Content="Remove subtitles" Click="StopSubtitlesClicked" IsEnabled="False"/>
+                            </StackPanel>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
+            </Grid>
+        </Grid>
+        <Grid x:Name="Splash" Grid.RowSpan="3" Canvas.ZIndex="10" Background="#0B1012">
+            <Image Source="ms-appx:///Assets/Arrival.png" Stretch="UniformToFill" Opacity="0.38"/>
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="17">
+                <Image Source="ms-appx:///Assets/Nightframe.png" Width="88" Height="88"/>
+                <TextBlock Text="Nightframe" FontSize="46" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                <ProgressRing IsActive="True" Width="22" Height="22" Foreground="#EBC282" AutomationProperties.Name="Loading Nightframe"/>
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Window>

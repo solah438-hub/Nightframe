@@ -1,0 +1,306 @@
+using Microsoft.UI;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
+
+namespace Nightframe;
+
+public sealed partial class MainWindow
+{
+    private WatchProgress? detailResume;
+    private int detailRevision;
+    private bool dismissingDetails;
+    private Storyboard? detailTransition;
+    private double? seasonScrollAnchor;
+    private bool restoringSeasonScroll;
+    private Episode[] loadedEpisodes = [];
+
+    private async void CloseDetailClicked(object sender, RoutedEventArgs args) => await DismissDetailsAsync();
+    private async void DetailBackdropPressed(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs args)
+    {
+        args.Handled = true;
+        await DismissDetailsAsync();
+    }
+
+    private async void EscapeInvoked(Microsoft.UI.Xaml.Input.KeyboardAccelerator sender,
+        Microsoft.UI.Xaml.Input.KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (AppWindow.Presenter.Kind == Microsoft.UI.Windowing.AppWindowPresenterKind.FullScreen && playing is not null)
+        {
+            args.Handled = true;
+            await ExitFullscreenAsync();
+            return;
+        }
+        if (DetailOverlay.Visibility != Visibility.Visible) return;
+        args.Handled = true;
+        await DismissDetailsAsync();
+    }
+
+    private void CloseDetails()
+    {
+        CloseTrailer();
+        detailTrailer = null;
+        detailRevision++;
+        dismissingDetails = false;
+        detailTransition?.Stop();
+        detailWork?.Cancel();
+        detailWork?.Dispose();
+        detailWork = null;
+        seasonWork?.Cancel();
+        seasonWork?.Dispose();
+        seasonWork = null;
+        selected = null;
+        seasonScrollAnchor = null;
+        restoringSeasonScroll = false;
+        detailResume = null;
+        loadedEpisodes = [];
+        DetailOverlay.Visibility = Visibility.Collapsed;
+        DetailSheet.IsHitTestVisible = true;
+        SetSkeleton(DetailLoading, null);
+        DetailScroll.Visibility = Visibility.Visible;
+        Navigation.IsHitTestVisible = true;
+        CatalogView.IsHitTestVisible = true;
+    }
+
+    private async Task DismissDetailsAsync()
+    {
+        if (dismissingDetails || DetailOverlay.Visibility != Visibility.Visible) return;
+        dismissingDetails = true;
+        DetailSheet.IsHitTestVisible = false;
+        var revision = detailRevision;
+        await AnimateDetailsAsync(opening: false);
+        if (revision == detailRevision) CloseDetails();
+    }
+
+    private Task AnimateDetailsAsync(bool opening)
+    {
+        detailTransition?.Stop();
+        if (!MotionEnabled) return Task.CompletedTask;
+        var duration = TimeSpan.FromMilliseconds(opening ? 260 : 175);
+        var fade = new DoubleAnimation { From = opening ? 0 : 1, To = opening ? 1 : 0, Duration = duration };
+        var slide = new DoubleAnimation
+        {
+            From = opening ? 20 : 0, To = opening ? 0 : 14, Duration = duration,
+            EasingFunction = new CubicEase { EasingMode = opening ? EasingMode.EaseOut : EasingMode.EaseIn }
+        };
+        Storyboard.SetTarget(fade, DetailOverlay);
+        Storyboard.SetTargetProperty(fade, "Opacity");
+        Storyboard.SetTarget(slide, (TranslateTransform)DetailSheet.RenderTransform);
+        Storyboard.SetTargetProperty(slide, "Y");
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        detailTransition = new Storyboard { Children = { fade, slide } };
+        detailTransition.Completed += (_, _) => done.TrySetResult();
+        detailTransition.Begin();
+        return done.Task;
+    }
+
+    private async Task ShowMovieAsync(Movie title, WatchProgress? progress = null)
+    {
+        ClosePlayer();
+        CloseDetails();
+        detailResume = progress is { Watched: false } ? progress :
+            history.FirstOrDefault(item => !item.Watched && item.Title.TitleKey == title.TitleKey);
+        selected = title;
+        detailWork = new CancellationTokenSource();
+        var cancellation = detailWork.Token;
+        DetailOverlay.Visibility = Visibility.Visible;
+        Navigation.IsHitTestVisible = false;
+        CatalogView.IsHitTestVisible = false;
+        DetailScroll.ChangeView(null, 0, null, true);
+        DetailStatus.Text = "";
+        EpisodeRows.Children.Clear();
+        CollectionShelves.Children.Clear();
+        EpisodeRows.MinHeight = 0;
+        SeasonPicker.ItemsSource = null;
+        RenderDetails(title);
+        _ = AnimateDetailsAsync(opening: true);
+        if (!catalog.IsConnected)
+        {
+            if (title.IsSeries) DetailStatus.Text = "Connect TMDB in Settings to load seasons and episodes.";
+            return;
+        }
+
+        try
+        {
+            SetSkeleton(DetailLoading, SkeletonLayout.Detail);
+            DetailScroll.Visibility = Visibility.Collapsed;
+            var details = await Skeletons.WithMinimumAsync(catalog.DetailsAsync(title, cancellation), cancellation);
+            if (cancellation.IsCancellationRequested) return;
+            selected = details;
+            RenderDetails(details);
+            _ = LoadConnectedMoviesAsync(details, cancellation);
+            if (details.IsSeries && details.Seasons is { Length: > 0 } seasons)
+            {
+                var sorted = seasons.OrderBy(season => season.Number == 0).ThenBy(season => season.Number).ToArray();
+                SeasonPicker.ItemsSource = sorted;
+                SeasonPicker.SelectedItem = sorted.FirstOrDefault(season => season.Number == detailResume?.Title.SeasonNumber) ?? sorted[0];
+            }
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
+        catch (Exception ex) { if (!cancellation.IsCancellationRequested) DetailStatus.Text = ex.Message; }
+        finally
+        {
+            if (!cancellation.IsCancellationRequested)
+            {
+                SetSkeleton(DetailLoading, null);
+                DetailScroll.Visibility = Visibility.Visible;
+                FadeIn(DetailScroll, .58);
+                if (settings.AutoTrailer && detailTrailer is not null) _ = OpenTrailerAsync(true);
+            }
+        }
+    }
+
+    private void RenderDetails(Movie title)
+    {
+        SetDetailTrailer(title);
+        SetArtwork(DetailBackdrop, title.BackdropUri);
+        SetArtwork(DetailPoster, title.PosterUri);
+        DetailTitle.Text = title.Title;
+        DetailMeta.Text = TitleMeta(title);
+        DetailTagline.Text = title.Tagline ?? "";
+        DetailTagline.Visibility = DetailTagline.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        DetailOverview.Text = title.Overview ?? "Synopsis unavailable.";
+        var cast = title.Credits?.Cast ?? [];
+        DetailCast.Text = cast.Length > 0 ? $"Cast  ·  {string.Join(", ", cast.Take(12).Select(person => person.Name))}" : "";
+        DetailCast.Visibility = cast.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        DetailPlay.Visibility = !title.IsSeries || detailResume is not null ? Visibility.Visible : Visibility.Collapsed;
+        DetailPlay.Content = detailResume is null ? "▶  Play film" :
+            title.IsSeries ? $"▶  Resume S{detailResume.Title.SeasonNumber} E{detailResume.Title.EpisodeNumber}" : "▶  Resume film";
+        EpisodeSection.Visibility = title.IsSeries ? Visibility.Visible : Visibility.Collapsed;
+        UpdateMyListButton(title);
+    }
+
+    private void UpdateMyListButton(Movie title) =>
+        WatchlistAction.Content = watchlist.Any(item => item.TitleKey == title.TitleKey) ? "✓ In My List" : "+ My List";
+
+    private void WatchlistClicked(object sender, RoutedEventArgs args)
+    {
+        if (selected is not { } title) return;
+        if (watchlist.RemoveAll(item => item.TitleKey == title.TitleKey) == 0)
+            watchlist.Insert(0, title with { SeasonNumber = null, EpisodeNumber = null, EpisodeTitle = null });
+        try { SaveList(WatchlistFile, watchlist); }
+        catch (IOException) { DetailStatus.Text = "My List could not be saved."; }
+        UpdateMyListButton(title);
+        RenderPersonalShelves();
+    }
+
+    private async void DetailPlayClicked(object sender, RoutedEventArgs args)
+    {
+        if (detailResume is { } progress) await OpenPlayerAsync(progress.Title, progress);
+        else if (selected is { IsSeries: false } title) await OpenPlayerAsync(title);
+    }
+
+    private async void SeasonChanged(object sender, SelectionChangedEventArgs args)
+    {
+        if (SeasonPicker.SelectedItem is not Season season || selected is not { IsSeries: true } series) return;
+        var anchor = seasonScrollAnchor;
+        seasonScrollAnchor = null;
+        restoringSeasonScroll = anchor.HasValue;
+        seasonWork?.Cancel();
+        seasonWork?.Dispose();
+        seasonWork = new CancellationTokenSource();
+        var cancellation = seasonWork.Token;
+        EpisodeRows.MinHeight = Math.Max(EpisodeRows.MinHeight, EpisodeRows.ActualHeight);
+        loadedEpisodes = [];
+        EpisodeRows.Children.Clear();
+        EpisodeRows.Children.Add(Skeletons.Create(SkeletonLayout.Episodes, animate: MotionEnabled));
+        DetailStatus.Text = "";
+        try
+        {
+            var details = await Skeletons.WithMinimumAsync(catalog.SeasonAsync(series.Id, season.Number, cancellation), cancellation);
+            if (cancellation.IsCancellationRequested) return;
+            loadedEpisodes = (details.Episodes ?? []).Where(item => item.Number > 0).ToArray();
+            RenderEpisodeLayout(series, season.Number, anchor);
+            DetailStatus.Text = loadedEpisodes.Length == 0 ? "No episodes available." : "";
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            if (cancellation.IsCancellationRequested) return;
+            ReplaceEpisodeRows([], anchor);
+            DetailStatus.Text = ex.Message;
+        }
+        finally { if (!cancellation.IsCancellationRequested) restoringSeasonScroll = false; }
+    }
+
+    private void SeasonDropDownOpened(object sender, object args) => seasonScrollAnchor = DetailScroll.VerticalOffset;
+
+    private void SeasonBringIntoViewRequested(UIElement sender, BringIntoViewRequestedEventArgs args)
+    {
+        if (restoringSeasonScroll || SeasonPicker.IsDropDownOpen) args.Handled = true;
+    }
+
+    private void EpisodeLayoutChanged(object sender, SelectionChangedEventArgs args)
+    {
+        if (EpisodeLayoutPicker is null || EpisodeLayoutPicker.SelectedIndex < 0 ||
+            selected is not { IsSeries: true } title || SeasonPicker.SelectedItem is not Season season) return;
+        settings.EpisodeLayout = EpisodeLayoutPicker.SelectedIndex;
+        SaveSettings();
+        if (loadedEpisodes.Length > 0) RenderEpisodeLayout(title, season.Number, DetailScroll.VerticalOffset);
+    }
+
+    private void RenderEpisodeLayout(Movie title, int season, double? anchor)
+    {
+        if (loadedEpisodes.Length == 0)
+        {
+            ReplaceEpisodeRows([], anchor);
+            return;
+        }
+        if (settings.EpisodeLayout != 1)
+        {
+            ReplaceEpisodeRows(loadedEpisodes.Select(item => BuildEpisode(title, season, item)), anchor);
+            return;
+        }
+        var grid = new VariableSizedWrapGrid { Orientation = Orientation.Horizontal, ItemWidth = 214, ItemHeight = 225 };
+        foreach (var item in loadedEpisodes) grid.Children.Add(BuildEpisode(title, season, item, gridCard: true));
+        ReplaceEpisodeRows([grid], anchor);
+    }
+
+    private void ReplaceEpisodeRows(IEnumerable<UIElement> episodes, double? anchor)
+    {
+        var offset = anchor ?? DetailScroll.VerticalOffset;
+        var otherContent = DetailScroll.ExtentHeight - EpisodeRows.ActualHeight;
+        EpisodeRows.MinHeight = Math.Max(0, offset + DetailScroll.ViewportHeight - otherContent + 2);
+        EpisodeRows.Children.Clear();
+        foreach (var episode in episodes) EpisodeRows.Children.Add(episode);
+        if (anchor.HasValue)
+        {
+            DetailScroll.UpdateLayout();
+            if (Math.Abs(DetailScroll.VerticalOffset - offset) > .5)
+                DetailScroll.ChangeView(null, offset, null, true);
+        }
+        FadeIn(EpisodeRows, .52);
+    }
+
+    private Button BuildEpisode(Movie series, int season, Episode episode, bool gridCard = false)
+    {
+        var tile = new Grid { ColumnSpacing = 12 };
+        tile.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(140) });
+        tile.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        var still = new Image { Stretch = Stretch.UniformToFill, Width = gridCard ? 190 : 140, Height = gridCard ? 107 : 79 };
+        SetArtwork(still, Movie.ImageUrl(episode.Still, "w300"));
+        var image = new Border { CornerRadius = new CornerRadius(7), Background = ArtworkPlaceholder, Child = still };
+        var description = new StackPanel { Spacing = 4 };
+        description.Children.Add(new TextBlock { Text = $"{episode.Number}. {episode.Name}", FontSize = 16, TextWrapping = TextWrapping.Wrap, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+        if (episode.Runtime is > 0)
+            description.Children.Add(new TextBlock { Text = $"{episode.Runtime} min", Foreground = new SolidColorBrush(Colors.Silver) });
+        description.Children.Add(new TextBlock { Text = episode.Overview ?? "Synopsis unavailable.", TextWrapping = TextWrapping.Wrap,
+            MaxLines = gridCard ? 3 : 0, TextTrimming = gridCard ? TextTrimming.CharacterEllipsis : TextTrimming.None });
+        FrameworkElement body;
+        if (gridCard) body = new StackPanel { Width = 190, Spacing = 6, Children = { image, description } };
+        else
+        {
+            Grid.SetColumn(description, 1);
+            tile.Children.Add(image);
+            tile.Children.Add(description);
+            body = tile;
+        }
+        var button = new Button { Content = body, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(gridCard ? 7 : 10) };
+        if (gridCard && episode.Overview is { Length: > 0 } synopsis) ToolTipService.SetToolTip(button, synopsis);
+        var title = series.ForEpisode(season, episode);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, $"Play episode {episode.Number}, {episode.Name}");
+        button.Click += async (_, _) => await OpenPlayerAsync(title, history.FirstOrDefault(item => item.Title.PlaybackKey == title.PlaybackKey));
+        return button;
+    }
+}

@@ -1,0 +1,80 @@
+<Application
+    x:Class="Nightframe.App"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Nightframe">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls"/>
+            </ResourceDictionary.MergedDictionaries>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="ButtonBackground" Color="#243133"/>
+                    <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#39484A"/>
+                    <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#1B2729"/>
+                    <SolidColorBrush x:Key="ButtonBorderBrush" Color="#52615C"/>
+                    <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#9C805B"/>
+                    <SolidColorBrush x:Key="ButtonForeground" Color="#ECF1EF"/>
+                    <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#FFF3DD"/>
+                    <SolidColorBrush x:Key="FocusStrokeColorOuterBrush" Color="#EBC282"/>
+                    <SolidColorBrush x:Key="TextControlBackground" Color="#192426"/>
+                    <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#243436"/>
+                    <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#101719"/>
+                    <SolidColorBrush x:Key="TextControlBorderBrush" Color="#405357"/>
+                    <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#677573"/>
+                    <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#EBC282"/>
+                    <SolidColorBrush x:Key="ComboBoxBackground" Color="#243133"/>
+                    <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="#39484A"/>
+                    <SolidColorBrush x:Key="ComboBoxBackgroundPressed" Color="#1B2729"/>
+                    <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="#52615C"/>
+                    <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="#9C805B"/>
+                    <SolidColorBrush x:Key="ComboBoxDropDownBackground" Color="#1C292C"/>
+                    <SolidColorBrush x:Key="ComboBoxDropDownBorderBrush" Color="#5A6D6C"/>
+                    <SolidColorBrush x:Key="ComboBoxItemBackgroundPointerOver" Color="#39484A"/>
+                    <SolidColorBrush x:Key="ComboBoxItemBackgroundSelected" Color="#4B4030"/>
+                    <SolidColorBrush x:Key="ComboBoxItemBackgroundSelectedPointerOver" Color="#625039"/>
+                    <SolidColorBrush x:Key="AutoSuggestBoxSuggestionsListBackground" Color="#1C292C"/>
+                    <SolidColorBrush x:Key="FlyoutPresenterBackground" Color="#1A272A"/>
+                    <SolidColorBrush x:Key="MenuFlyoutPresenterBackground" Color="#1A272A"/>
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+            <FontFamily x:Key="ContentControlThemeFontFamily">ms-appx:///Assets/Fonts/Inter.ttf#Inter</FontFamily>
+            <FontFamily x:Key="DisplayFont">ms-appx:///Assets/Fonts/Geist.ttf#Geist</FontFamily>
+            <Style TargetType="TextBlock">
+                <Setter Property="FontFamily" Value="{StaticResource ContentControlThemeFontFamily}"/>
+            </Style>
+            <Style x:Key="NightframeButton" TargetType="Button">
+                <Setter Property="CornerRadius" Value="8"/>
+                <Setter Property="local:ControlMotion.Enabled" Value="True"/>
+            </Style>
+            <Style TargetType="Button" BasedOn="{StaticResource NightframeButton}"/>
+            <Style x:Key="PlayerButton" TargetType="Button" BasedOn="{StaticResource NightframeButton}">
+                <Setter Property="MinHeight" Value="34"/>
+                <Setter Property="Padding" Value="11,7"/>
+            </Style>
+            <Style TargetType="HyperlinkButton">
+                <Setter Property="Foreground" Value="#EBC282"/>
+                <Setter Property="local:ControlMotion.Enabled" Value="True"/>
+            </Style>
+            <Style TargetType="TextBox">
+                <Setter Property="CornerRadius" Value="8"/>
+                <Setter Property="local:ControlMotion.Enabled" Value="True"/>
+            </Style>
+            <Style TargetType="PasswordBox">
+                <Setter Property="CornerRadius" Value="8"/>
+                <Setter Property="local:ControlMotion.Enabled" Value="True"/>
+            </Style>
+            <Style TargetType="AutoSuggestBox">
+                <Setter Property="local:ControlMotion.Enabled" Value="True"/>
+            </Style>
+            <Style TargetType="ComboBox">
+                <Setter Property="CornerRadius" Value="8"/>
+                <Setter Property="local:ControlMotion.Enabled" Value="True"/>
+            </Style>
+            <Style TargetType="ToggleSwitch">
+                <Setter Property="local:ControlMotion.Enabled" Value="True"/>
+            </Style>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>
