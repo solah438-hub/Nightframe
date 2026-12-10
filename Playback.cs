@@ -17,8 +17,13 @@ public sealed partial class MainWindow
     private int activeProvider = -1;
     private string? diagnosticFile;
 
-    private async Task OpenPlayerAsync(Movie movie, WatchProgress? progress = null)
+    private async Task OpenPlayerAsync(Movie movie, WatchProgress? progress = null, bool restart = false)
     {
+        if (movie.Personal is not null)
+        {
+            await OpenNativePlayerAsync(movie, progress, restart);
+            return;
+        }
         ClosePlayer();
         CloseDetails();
         playing = movie;
@@ -95,6 +100,7 @@ public sealed partial class MainWindow
 
     private void ResetSource()
     {
+        CloseNativeSource();
         HidePauseCast();
         chapters = [];
         importedChapters = [];

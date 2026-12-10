@@ -193,6 +193,12 @@ public sealed partial class MainWindow
 
     private void SendPlayerAction(string action)
     {
+        if (nativePlayer is { } native && action == "toggle")
+        {
+            if (native.PlaybackSession.PlaybackState == Windows.Media.Playback.MediaPlaybackState.Playing) native.Pause();
+            else native.Play();
+            return;
+        }
         if (player?.CoreWebView2 is { } core && markerTrack is { } track)
             core.PostWebMessageAsJson(JsonSerializer.Serialize(new { type = action, track }));
     }

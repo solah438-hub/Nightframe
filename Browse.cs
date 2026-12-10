@@ -94,6 +94,11 @@ public sealed partial class MainWindow
         CatalogView.ChangeView(null, 0, null, true);
         SetCatalogLoading(null);
 
+        if (label == PersonalPage)
+        {
+            await OpenPersonalPageAsync(token);
+            return;
+        }
         if (label == Library) return;
         if (loadedPages.TryGetValue(label, out var existing))
         {
@@ -535,7 +540,7 @@ public sealed partial class MainWindow
     {
         var menu = new MenuFlyout();
         var restart = new MenuFlyoutItem { Text = "Start over", Icon = LucideMotion.Create("RotateCcw") };
-        restart.Click += async (_, _) => await OpenPlayerAsync(entry.Title);
+        restart.Click += async (_, _) => await OpenPlayerAsync(entry.Title, restart: true);
         var watched = new MenuFlyoutItem { Text = entry.Watched ? "Mark unwatched" : "Mark watched",
             Icon = LucideMotion.Create(entry.Watched ? "X" : "Check") };
         watched.Click += (_, _) =>

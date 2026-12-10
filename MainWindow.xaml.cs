@@ -42,6 +42,8 @@ public sealed partial class MainWindow : Window
         LucideMotion.SetButton(FullscreenCaptions, "MessageSquareText", "Subtitles");
         LucideMotion.SetButton(TrailerBrowser, "ExternalLink", "Open trailer in browser");
         ConfigureContextMenus();
+        HookNativeTimeline(NativeTimeline);
+        HookNativeTimeline(FullscreenNativeTimeline);
         FitLaunchWindowToMonitor();
         Root.SizeChanged += (_, args) =>
         {
@@ -131,6 +133,7 @@ public sealed partial class MainWindow : Window
             heroTimer.Stop();
             maintenanceTimer.Stop();
             PersistCurrentPosition();
+            CloseNativeSource();
             player?.Close();
         };
     }

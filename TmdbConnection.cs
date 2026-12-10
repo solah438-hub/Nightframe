@@ -58,10 +58,10 @@ namespace Nightframe
             catch (TaskCanceledException) { return "TMDB did not respond in time. Try again."; }
         }
 
-        internal static string Read()
+        internal static string Read(string target = Target)
         {
             IntPtr pointer;
-            if (!CredRead(Target, Generic, 0, out pointer)) return "";
+            if (!CredRead(target, Generic, 0, out pointer)) return "";
             try
             {
                 var entry = Marshal.PtrToStructure<Credential>(pointer);
@@ -70,18 +70,18 @@ namespace Nightframe
             finally { CredFree(pointer); }
         }
 
-        internal static void Save(string value)
+        internal static void Save(string value, string target = Target)
         {
             if (value.Length == 0)
             {
-                if (!CredDelete(Target, Generic, 0) && Marshal.GetLastWin32Error() != NotFound)
+                if (!CredDelete(target, Generic, 0) && Marshal.GetLastWin32Error() != NotFound)
                     throw new Win32Exception();
                 return;
             }
             var blob = Marshal.StringToCoTaskMemUni(value);
             try
             {
-                var entry = new Credential { Type = Generic, TargetName = Target, Blob = blob,
+                var entry = new Credential { Type = Generic, TargetName = target, Blob = blob,
                     Size = Encoding.Unicode.GetByteCount(value), Persist = 2, UserName = "TMDB" };
                 if (!CredWrite(ref entry, 0)) throw new Win32Exception();
             }

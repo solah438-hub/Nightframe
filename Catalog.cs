@@ -18,11 +18,11 @@ internal sealed record Movie(
     string? EpisodeTitle = null, string? Tagline = null,
     [property: JsonPropertyName("genre_ids")] int[]? GenreIds = null,
     [property: JsonPropertyName("belongs_to_collection")] CollectionReference? Collection = null,
-    VideoList? Videos = null)
+    VideoList? Videos = null, PersonalMedia? Personal = null)
 {
     public string Year => (IsSeries ? FirstAir : Release) is { Length: >= 4 } date ? date[..4] : "";
     public bool IsSeries => MediaType == "tv";
-    public string TitleKey => $"{(IsSeries ? "tv" : "movie")}:{Id}";
+    public string TitleKey => Personal?.Key ?? $"{(IsSeries ? "tv" : "movie")}:{Id}";
     public string PlaybackKey => $"{TitleKey}:{SeasonNumber}:{EpisodeNumber}";
     public string PlaybackTitle => EpisodeNumber is { } episode
         ? $"{Title}  ·  S{SeasonNumber} E{episode}  ·  {EpisodeTitle}" : Title;

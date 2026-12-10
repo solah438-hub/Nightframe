@@ -166,7 +166,13 @@ public sealed partial class MainWindow
         var label = active.Kind == MarkerKind.Intro ? "Skip Intro" : "Skip Credits";
         LucideMotion.SetButton(SkipSegment, "SkipForward", label);
         LucideMotion.SetButton(FullscreenSkip, "SkipForward", label);
-        ToolTipService.SetToolTip(SkipSegment, active.Source == MarkerSource.SkipDb ? "SkipDB" : "TheIntroDB");
+        ToolTipService.SetToolTip(SkipSegment, active.Source switch
+        {
+            MarkerSource.Jellyfin => "Jellyfin media segments",
+            MarkerSource.Local => "Local media analysis",
+            MarkerSource.SkipDb => "SkipDB",
+            _ => "TheIntroDB"
+        });
     }
 
     private void SkipSegmentClicked(object sender, RoutedEventArgs args)
@@ -176,6 +182,11 @@ public sealed partial class MainWindow
 
     private void RequestSeek(double start, double end, bool relative = false, string? identity = null)
     {
+        if (nativePlayer is { } native && native.PlaybackSession.CanSeek)
+        {
+            native.PlaybackSession.Position = TimeSpan.FromSeconds(Math.Clamp(end, 0, playbackDuration / 1000d));
+            return;
+        }
         if (player?.CoreWebView2 is not { } core || markerTrack is not { } track || seekRequest is not null) return;
         var request = Guid.NewGuid().ToString("N");
         seekRequest = request;

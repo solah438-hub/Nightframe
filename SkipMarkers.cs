@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 
 namespace Nightframe;
 
-internal enum MarkerSource { Auto, SkipDb, TheIntroDb, Off }
+internal enum MarkerSource { Auto, SkipDb, TheIntroDb, Off, Jellyfin, Local }
 internal enum MarkerKind { Intro, Credits }
 internal sealed record SkipMarker(MarkerKind Kind, double Start, double End, MarkerSource Source)
 {

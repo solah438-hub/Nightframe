@@ -97,6 +97,11 @@ public sealed partial class MainWindow
 
     private async Task ShowMovieAsync(Movie title, WatchProgress? progress = null)
     {
+        if (title.Personal is not null)
+        {
+            await OpenPlayerAsync(title, progress);
+            return;
+        }
         ClosePlayer();
         CloseDetails();
         detailResume = progress is { Watched: false } ? progress :

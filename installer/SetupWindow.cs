@@ -22,6 +22,8 @@ internal static class SetupProgram
     [STAThread]
     private static int Main(string[] args)
     {
+        // The standalone .NET Framework executable otherwise inherits legacy TLS defaults.
+        System.Net.ServicePointManager.SecurityProtocol = System.Net.SecurityProtocolType.Tls12;
         var uninstall = args.Length == 2 && args[0] == "--uninstall";
         int parent = 0;
         var update = args.Length == 3 && args[0] == "--update" && int.TryParse(args[2], out parent) && parent > 0;
@@ -256,8 +258,7 @@ internal sealed class SetupWindow : Window
             runtime.Visibility = Visibility.Visible;
             return;
         }
-        if (uninstall && MessageBox.Show(this, "Remove the Nightframe application and its shortcuts?",
-            "Remove Nightframe", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        if (uninstall && !ConfirmRemoval()) return;
         busy = true;
         primary.IsEnabled = close.IsEnabled = back.IsEnabled = browse.IsEnabled = destination.IsEnabled = false;
         desktop.IsEnabled = startMenu.IsEnabled = false;
@@ -364,6 +365,33 @@ internal sealed class SetupWindow : Window
     {
         if (SystemParameters.ClientAreaAnimation)
             page.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(240)));
+    }
+
+    private bool ConfirmRemoval()
+    {
+        var dialog = new Window { Owner = this, Title = "Confirm Nightframe removal", Icon = Icon, Width = 471,
+            SizeToContent = SizeToContent.Height, WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false,
+            AllowsTransparency = true, Background = Brushes.Transparent, Foreground = TextBrush, FontFamily = FontFamily };
+        var body = new StackPanel { Margin = new Thickness(25, 22, 25, 22) };
+        dialog.Content = new Border { Background = BackgroundBrush, BorderBrush = BrushOf("#526764"),
+            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(14), Child = body };
+        body.Children.Add(Label("Remove Nightframe?", 26, TextBrush, true));
+        var description = Label("This removes the application and its shortcuts. Your library and settings will stay saved.", 14, Subtle, false);
+        description.Margin = new Thickness(0, 10, 0, 21);
+        body.Children.Add(description);
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        body.Children.Add(actions);
+        var cancel = MakeButton("Cancel", false);
+        cancel.Margin = new Thickness(0, 0, 9, 0);
+        cancel.IsCancel = cancel.IsDefault = true;
+        cancel.Click += delegate { dialog.DialogResult = false; };
+        var remove = MakeButton("Remove Nightframe", true);
+        remove.Click += delegate { dialog.DialogResult = true; };
+        actions.Children.Add(cancel);
+        actions.Children.Add(remove);
+        dialog.Loaded += delegate { cancel.Focus(); FadeInPage(body); };
+        return dialog.ShowDialog() == true;
     }
 
     private void ShowGuide()

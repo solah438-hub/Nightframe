@@ -19,6 +19,8 @@ public sealed partial class MainWindow
         public int MarkerSource { get; set; }
         public int CaptionSize { get; set; } = 21;
         public int EpisodeLayout { get; set; }
+        public string Ffmpeg { get; set; } = "";
+        public string Ffsubsync { get; set; } = "";
         public HashSet<string> HiddenShelves { get; set; } = [];
     }
 
@@ -53,7 +55,7 @@ public sealed partial class MainWindow
     private void SettingsClicked(object sender, RoutedEventArgs args)
     {
         if (SettingsPage.Visibility == Visibility.Visible) return;
-        settingsReturn = loadedPages.ContainsKey(destination) || destination == Library ? destination : Home;
+        settingsReturn = loadedPages.ContainsKey(destination) || destination is Library or PersonalPage ? destination : Home;
         RememberLoadedPage();
         ClosePlayer();
         CloseDetails();
@@ -137,6 +139,8 @@ public sealed partial class MainWindow
                 loadedPages.Remove("Films");
             });
         AddUpdateSettings();
+        AddPersonalMediaSettings();
+        AddTraktSettings();
         UpdateSettingsLayout(SettingsPage.ActualWidth);
         SettingsCategories.SelectedIndex = Math.Clamp(lastSettingsCategory, 0, SettingsCategories.Items.Count - 1);
         FadeIn(SettingsPage, .65);

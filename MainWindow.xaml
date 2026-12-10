@@ -79,6 +79,7 @@
                     <Button Content="Films" Click="NavClicked" Padding="10,7" Background="Transparent" BorderThickness="0"/>
                     <Button Content="New &amp; Popular" Click="NavClicked" Padding="10,7" Background="Transparent" BorderThickness="0"/>
                     <Button Content="My Nightframe" Click="NavClicked" Padding="10,7" Background="Transparent" BorderThickness="0"/>
+                    <Button Content="Personal media" Click="NavClicked" Padding="10,7" Background="Transparent" BorderThickness="0"/>
                 </StackPanel>
             </ScrollViewer>
             <Grid Grid.Column="2" VerticalAlignment="Center">
@@ -278,9 +279,17 @@
                 <Button x:Name="PlayerBack" Style="{StaticResource PlayerButton}" Click="ClosePlayerClicked"/>
                 <TextBlock x:Name="NowPlaying" Grid.Column="1" FontSize="21" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                 <ComboBox x:Name="Provider" Grid.Column="2" MinWidth="112" SelectionChanged="ProviderChanged" AutomationProperties.Name="Playback provider"/>
-                <Button Grid.Column="3" Style="{StaticResource PlayerButton}" Click="NextSourceClicked" AutomationProperties.Name="Next source"><StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="{StaticResource IconArrowRight}" FontSize="14"/><TextBlock Text="Next source"/></StackPanel></Button>
+                <Button x:Name="NextSourceButton" Grid.Column="3" Style="{StaticResource PlayerButton}" Click="NextSourceClicked" AutomationProperties.Name="Next source"><StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="{StaticResource IconArrowRight}" FontSize="14"/><TextBlock Text="Next source"/></StackPanel></Button>
             </Grid>
             <Border Grid.Row="1" Background="Black" CornerRadius="12" x:Name="PlayerHost"/>
+            <Border Grid.Row="1" x:Name="ScrubPreview" Visibility="Collapsed" IsHitTestVisible="False"
+                    Background="#121B1E" BorderBrush="#526764" BorderThickness="1" CornerRadius="9"
+                    HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,104" Padding="6">
+                <StackPanel Spacing="5">
+                    <Image x:Name="ScrubImage" Width="176" Height="99" Stretch="UniformToFill"/>
+                    <TextBlock x:Name="ScrubTime" HorizontalAlignment="Center" Foreground="#EBC282"/>
+                </StackPanel>
+            </Border>
             <Button Grid.Row="1" x:Name="ExitCompactButton" Visibility="Collapsed"
                     HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8"
                     Click="MiniPlayerClicked" />
@@ -310,6 +319,9 @@
                     HorizontalAlignment="Stretch" VerticalAlignment="Bottom" MaxWidth="740" Margin="22,0,22,14" Padding="13,8">
                 <StackPanel Spacing="6">
                     <ProgressBar x:Name="FullscreenProgress" Minimum="0" Maximum="100" Foreground="#EBC282" IsHitTestVisible="False"/>
+                    <Slider x:Name="FullscreenNativeTimeline" Visibility="Collapsed" Minimum="0" Maximum="1" StepFrequency=".25" IsThumbToolTipEnabled="False"
+                            AutomationProperties.Name="Fullscreen seek timeline" ValueChanged="NativeTimelineChanged"
+                            PointerMoved="ScrubPointerMoved" PointerExited="ScrubPointerExited"/>
                     <Grid ColumnSpacing="9">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <StackPanel Orientation="Horizontal" Spacing="5">
@@ -332,12 +344,16 @@
                     <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <StackPanel Spacing="4">
+                    <Slider x:Name="NativeTimeline" Visibility="Collapsed" Minimum="0" Maximum="1" StepFrequency=".25" IsThumbToolTipEnabled="False"
+                            AutomationProperties.Name="Seek timeline" ValueChanged="NativeTimelineChanged"
+                            PointerMoved="ScrubPointerMoved" PointerExited="ScrubPointerExited"/>
                     <TextBlock x:Name="PlayerStatus" Foreground="#A9BABA" TextWrapping="Wrap" VerticalAlignment="Center"/>
                     <ScrollViewer HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Hidden" VerticalScrollMode="Disabled">
                         <StackPanel Orientation="Horizontal" Spacing="4">
                             <Button Style="{StaticResource PlayerButton}" Click="ReplayCaptionsClicked" ToolTipService.ToolTip="Rewind 10 seconds with captions" AutomationProperties.Name="Replay with captions"><StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="{StaticResource IconRotateCcw}" FontSize="14"/><TextBlock Text="Replay with captions"/></StackPanel></Button>
                             <Button Style="{StaticResource PlayerButton}" Click="EditionsClicked" AutomationProperties.Name="Editions"><StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="{StaticResource IconLayers}" FontSize="14"/><TextBlock Text="Editions"/></StackPanel></Button>
                             <Button x:Name="ChaptersButton" Style="{StaticResource PlayerButton}" Click="ChaptersClicked"/>
+                            <Button x:Name="AnalyzeMarkersButton" Content="Analyze intro and credits" Visibility="Collapsed" Click="AnalyzeMarkersClicked"/>
                             <Button Style="{StaticResource PlayerButton}" Click="FullscreenClicked" AutomationProperties.Name="Fullscreen"><StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="{StaticResource IconExpand}" FontSize="14"/><TextBlock Text="Fullscreen"/></StackPanel></Button>
                         </StackPanel>
                     </ScrollViewer>
@@ -366,6 +382,7 @@
                                 <TextBlock Text="Local subtitles" FontSize="18" FontWeight="SemiBold"/>
                                 <TextBlock x:Name="SubtitleFileLabel" Text="No local subtitles loaded" TextTrimming="CharacterEllipsis"/>
                                 <Button Content="Load SRT or VTT…" Click="PickSubtitleClicked"/>
+                                <Button x:Name="AutoAlignButton" Visibility="Collapsed" Content="Automatically align subtitles" Click="AlignSubtitlesClicked"/>
                                 <StackPanel x:Name="SubtitleTiming" Spacing="8" Opacity=".5">
                                     <StackPanel Orientation="Horizontal" Spacing="8">
                                         <TextBlock Text="Timing offset"/>
