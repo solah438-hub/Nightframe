@@ -85,6 +85,7 @@ public sealed partial class MainWindow : Window
             }
             else
             {
+                await RefreshCatalogCacheIfDueAsync();
                 var browse = BrowseAsync();
                 await Task.WhenAny(Task.WhenAll(browse, Task.Delay(800)), Task.Delay(1800));
                 var animation = new DoubleAnimation { To = 0, Duration = TimeSpan.FromMilliseconds(260) };
@@ -109,10 +110,14 @@ public sealed partial class MainWindow : Window
         var updateTimer = new DispatcherTimer { Interval = TimeSpan.FromHours(4) };
         updateTimer.Tick += async (_, _) => await CheckForUpdatesAsync();
         updateTimer.Start();
+        var cacheTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
+        cacheTimer.Tick += async (_, _) => await RefreshCatalogCacheIfDueAsync();
+        cacheTimer.Start();
         Closed += (_, _) =>
         {
             heroTimer.Stop();
             updateTimer.Stop();
+            cacheTimer.Stop();
             PersistCurrentPosition();
             player?.Close();
         };

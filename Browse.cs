@@ -79,6 +79,7 @@ public sealed partial class MainWindow
         Search.Text = "";
         Search.ItemsSource = null;
         var token = BeginCatalogRequest();
+        var cacheEpoch = NightframeCache.Epoch;
         SelectDestination(label);
         LibraryHeader.Visibility = label == Library ? Visibility.Visible : Visibility.Collapsed;
         highlights = [];
@@ -132,7 +133,7 @@ public sealed partial class MainWindow
                 ShowFeaturedTitle(highlights.FirstOrDefault());
             }
             foreach (var row in rows) AddShelf(Shelves, row.source.Label, row.Item2, source: row.source);
-            if (rows.Any(row => row.Item2.Length > 0)) SaveLoadedPage(label);
+            if (cacheEpoch == NightframeCache.Epoch && rows.Any(row => row.Item2.Length > 0)) SaveLoadedPage(label);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception ex) { if (!token.IsCancellationRequested) SetStatus(ex.Message); }
@@ -258,6 +259,18 @@ public sealed partial class MainWindow
             }
         }
         finally { ReloadCacheButton.IsEnabled = true; }
+    }
+
+    private async Task RefreshCatalogCacheIfDueAsync()
+    {
+        try
+        {
+            if (await NightframeCache.ReloadIfDueAsync()) loadedPages.Clear();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Keep the current view usable and retry at the next scheduled check.
+        }
     }
 
     private void SetSkeleton(ContentControl host, SkeletonLayout? layout, double height = 360)

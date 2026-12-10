@@ -8,6 +8,8 @@ internal static class NightframeCache
 {
     private static readonly string Folder = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Nightframe", "cache-v1");
+    private static readonly string RefreshStamp = Path.Combine(Folder, ".last-refresh");
+    private static readonly TimeSpan RefreshInterval = TimeSpan.FromHours(24);
     private static readonly object DiskGate = new();
     private static readonly ConcurrentDictionary<(int Epoch, string Name), Lazy<Task<byte[]>>> Requests = new();
     private static readonly HttpClient ArtworkClient = new() { Timeout = TimeSpan.FromSeconds(16) };
@@ -91,17 +93,33 @@ internal static class NightframeCache
 
     public static Task ReloadAsync() => Task.Run(() =>
     {
+        lock (DiskGate) Reload(DateTime.UtcNow);
+    });
+
+    public static Task<bool> ReloadIfDueAsync() => Task.Run(() =>
+    {
         lock (DiskGate)
         {
-            Interlocked.Increment(ref epoch);
-            if (!Directory.Exists(Folder)) return;
-            foreach (var file in Directory.EnumerateFiles(Folder))
-            {
-                var name = Path.GetFileName(file);
-                if (name.Length is 70 or 74 && name.AsSpan(0, 64).IndexOfAnyExcept("0123456789ABCDEF") < 0 &&
-                    (name.EndsWith(".cache", StringComparison.Ordinal) || name.EndsWith(".cache.tmp", StringComparison.Ordinal)))
-                    File.Delete(file);
-            }
+            var now = DateTime.UtcNow;
+            var previous = File.GetLastWriteTimeUtc(RefreshStamp);
+            if (previous <= now && now - previous < RefreshInterval) return false;
+            Reload(now);
+            return true;
         }
     });
+
+    private static void Reload(DateTime refreshedAt)
+    {
+        Directory.CreateDirectory(Folder);
+        Interlocked.Increment(ref epoch);
+        foreach (var file in Directory.EnumerateFiles(Folder))
+        {
+            var name = Path.GetFileName(file);
+            if (name.Length is 70 or 74 && name.AsSpan(0, 64).IndexOfAnyExcept("0123456789ABCDEF") < 0 &&
+                (name.EndsWith(".cache", StringComparison.Ordinal) || name.EndsWith(".cache.tmp", StringComparison.Ordinal)))
+                File.Delete(file);
+        }
+        using (File.Open(RefreshStamp, FileMode.OpenOrCreate, FileAccess.Write, FileShare.ReadWrite)) { }
+        File.SetLastWriteTimeUtc(RefreshStamp, refreshedAt);
+    }
 }
