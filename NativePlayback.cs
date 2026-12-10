@@ -236,9 +236,12 @@ public sealed partial class MainWindow
 
     private void HookNativeTimeline(Slider timeline)
     {
+        timeline.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler(ScrubPointerMoved), true);
         timeline.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, args) =>
         {
-            if (nativeReady && !args.GetCurrentPoint(timeline).Properties.IsRightButtonPressed) draggedTimeline = timeline;
+            if (!nativeReady || args.GetCurrentPoint(timeline).Properties.IsRightButtonPressed) return;
+            draggedTimeline = timeline;
+            ScrubPointerMoved(timeline, args);
         }), true);
         void Commit(object sender, PointerRoutedEventArgs args)
         {

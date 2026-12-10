@@ -282,11 +282,11 @@
                 <Button x:Name="NextSourceButton" Grid.Column="3" Style="{StaticResource PlayerButton}" Click="NextSourceClicked" AutomationProperties.Name="Next source"><StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="{StaticResource IconArrowRight}" FontSize="14"/><TextBlock Text="Next source"/></StackPanel></Button>
             </Grid>
             <Border Grid.Row="1" Background="Black" CornerRadius="12" x:Name="PlayerHost"/>
-            <Border Grid.Row="1" x:Name="ScrubPreview" Visibility="Collapsed" IsHitTestVisible="False"
+            <Border Grid.Row="1" x:Name="ScrubPreview" Visibility="Collapsed" IsHitTestVisible="False" Canvas.ZIndex="3"
                     Background="#121B1E" BorderBrush="#526764" BorderThickness="1" CornerRadius="9"
                     HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,104" Padding="6">
                 <StackPanel Spacing="5">
-                    <Image x:Name="ScrubImage" Width="176" Height="99" Stretch="UniformToFill"/>
+                    <Image x:Name="ScrubImage" Width="176" Height="99" Stretch="UniformToFill" AutomationProperties.Name="Timeline preview frame"/>
                     <TextBlock x:Name="ScrubTime" HorizontalAlignment="Center" Foreground="#EBC282"/>
                 </StackPanel>
             </Border>
@@ -321,7 +321,7 @@
                     <ProgressBar x:Name="FullscreenProgress" Minimum="0" Maximum="100" Foreground="#EBC282" IsHitTestVisible="False"/>
                     <Slider x:Name="FullscreenNativeTimeline" Visibility="Collapsed" Minimum="0" Maximum="1" StepFrequency=".25" IsThumbToolTipEnabled="False"
                             AutomationProperties.Name="Fullscreen seek timeline" ValueChanged="NativeTimelineChanged"
-                            PointerMoved="ScrubPointerMoved" PointerExited="ScrubPointerExited"/>
+                            PointerExited="ScrubPointerExited"/>
                     <Grid ColumnSpacing="9">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <StackPanel Orientation="Horizontal" Spacing="5">
@@ -346,7 +346,7 @@
                 <StackPanel Spacing="4">
                     <Slider x:Name="NativeTimeline" Visibility="Collapsed" Minimum="0" Maximum="1" StepFrequency=".25" IsThumbToolTipEnabled="False"
                             AutomationProperties.Name="Seek timeline" ValueChanged="NativeTimelineChanged"
-                            PointerMoved="ScrubPointerMoved" PointerExited="ScrubPointerExited"/>
+                            PointerExited="ScrubPointerExited"/>
                     <TextBlock x:Name="PlayerStatus" Foreground="#A9BABA" TextWrapping="Wrap" VerticalAlignment="Center"/>
                     <ScrollViewer HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Hidden" VerticalScrollMode="Disabled">
                         <StackPanel Orientation="Horizontal" Spacing="4">
