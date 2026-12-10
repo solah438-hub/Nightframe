@@ -22,6 +22,19 @@ internal static class NightframeCache
     public static Task<byte[]> MetadataAsync(string path, Func<Task<byte[]>> fetch, CancellationToken cancellation) =>
         GetAsync("data:" + path, TimeSpan.FromHours(path.StartsWith("search/", StringComparison.Ordinal) ? 6 : 12), fetch, cancellation);
 
+    private static string PathFor(string key) =>
+        Path.Combine(Folder, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key))) + ".cache");
+
+    public static async Task<byte[]?> ReadPageAsync(string key, CancellationToken cancellation)
+    {
+        try { return await File.ReadAllBytesAsync(PathFor("page:" + key), cancellation); }
+        catch (IOException) { return null; }
+        catch (UnauthorizedAccessException) { return null; }
+    }
+
+    public static Task SavePageAsync(string key, byte[] bytes, int version) =>
+        Task.Run(() => Store(version, PathFor("page:" + key), bytes));
+
     public static Task<byte[]> ArtworkAsync(string uri) =>
         GetAsync("art:" + uri, TimeSpan.FromDays(30), async () =>
         {
@@ -45,17 +58,25 @@ internal static class NightframeCache
         var path = Path.Combine(Folder, id.Name + ".cache");
         try
         {
-            if (id.Epoch == Epoch && File.Exists(path) && DateTime.UtcNow - File.GetLastWriteTimeUtc(path) <= lifetime)
+            byte[]? cached = null;
+            if (id.Epoch == Epoch && File.Exists(path))
             {
                 try
                 {
-                    var cached = await File.ReadAllBytesAsync(path);
-                    if (id.Epoch == Epoch && cached.Length > 0) return cached;
+                    cached = await File.ReadAllBytesAsync(path);
+                    if (id.Epoch == Epoch && cached.Length > 0 &&
+                        DateTime.UtcNow - File.GetLastWriteTimeUtc(path) <= lifetime) return cached;
                 }
                 catch (IOException) { }
                 catch (UnauthorizedAccessException) { }
             }
-            var bytes = await fetch();
+            byte[] bytes;
+            try { bytes = await fetch(); }
+            catch (HttpRequestException ex) when (id.Epoch == Epoch && cached is { Length: > 0 } &&
+                (ex.StatusCode is null or System.Net.HttpStatusCode.TooManyRequests || (int?)ex.StatusCode >= 500))
+            { return cached; }
+            catch (TaskCanceledException) when (id.Epoch == Epoch && cached is { Length: > 0 })
+            { return cached; }
             if (bytes.Length is > 0 and <= 10_000_000)
                 await Task.Run(() => Store(id.Epoch, path, bytes));
             return bytes;
@@ -96,14 +117,15 @@ internal static class NightframeCache
         lock (DiskGate) Reload(DateTime.UtcNow);
     });
 
-    public static Task<bool> ReloadIfDueAsync() => Task.Run(() =>
+    public static Task<bool> RefreshDueAsync() => Task.Run(() =>
     {
         lock (DiskGate)
         {
             var now = DateTime.UtcNow;
             var previous = File.GetLastWriteTimeUtc(RefreshStamp);
             if (previous <= now && now - previous < RefreshInterval) return false;
-            Reload(now);
+            // Keep durable artwork and the last usable catalog snapshot while content is refreshed.
+            WriteStamp(now);
             return true;
         }
     });
@@ -119,6 +141,12 @@ internal static class NightframeCache
                 (name.EndsWith(".cache", StringComparison.Ordinal) || name.EndsWith(".cache.tmp", StringComparison.Ordinal)))
                 File.Delete(file);
         }
+        WriteStamp(refreshedAt);
+    }
+
+    private static void WriteStamp(DateTime refreshedAt)
+    {
+        Directory.CreateDirectory(Folder);
         using (File.Open(RefreshStamp, FileMode.OpenOrCreate, FileAccess.Write, FileShare.ReadWrite)) { }
         File.SetLastWriteTimeUtc(RefreshStamp, refreshedAt);
     }

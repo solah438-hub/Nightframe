@@ -39,6 +39,8 @@ public sealed partial class MainWindow : Window
         LucideMotion.SetButton(ChaptersButton, "PanelTop", "Chapters");
         LucideMotion.SetButton(NextEpisodeButton, "SkipForward", "Next episode");
         LucideMotion.SetButton(SubtitleButton, "MessageSquareText", "Subtitles");
+        LucideMotion.SetButton(PlayerOptionsButton, "Settings", "Options");
+        PlayerHost.SizeChanged += (_, args) => FitPauseSynopsis(args.NewSize.Width, args.NewSize.Height);
         LucideMotion.SetButton(FullscreenCaptions, "MessageSquareText", "Subtitles");
         LucideMotion.SetButton(TrailerBrowser, "ExternalLink", "Open trailer in browser");
         ConfigureContextMenus();

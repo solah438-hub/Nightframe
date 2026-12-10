@@ -10,6 +10,7 @@ public sealed partial class MainWindow
     {
         public double Offset { get; set; }
         public int Spotlight { get; set; }
+        public DateTimeOffset RefreshedAt { get; init; } = DateTimeOffset.UtcNow;
     }
     private readonly Dictionary<string, LoadedPage> loadedPages = [];
 
@@ -76,6 +77,7 @@ public sealed partial class MainWindow
 
     private async Task OpenShelfAsync(string title, Movie[] items, ShelfSource? source, int? collectionId = null)
     {
+        if (!await ExitSearchViewAsync()) return;
         var from = destination;
         RememberLoadedPage();
         CloseDetails();

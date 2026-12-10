@@ -9,6 +9,34 @@ namespace Nightframe;
 public sealed partial class MainWindow
 {
     private const string SearchLanding = "Search";
+    private int searchTransition;
+    private Microsoft.UI.Xaml.Media.Animation.Storyboard? searchExit;
+    private string searchReturn = Home;
+
+    private bool InSearchView => destination is SearchLanding or "";
+
+    private async Task<bool> ExitSearchViewAsync()
+    {
+        var revision = ++searchTransition;
+        searchExit?.Stop();
+        if (!InSearchView || !MotionEnabled || Shelves.Children.Count == 0 ||
+            CatalogView.Visibility != Visibility.Visible) return true;
+        var subtree = Shelves;
+        var fade = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimation
+        {
+            To = 0, Duration = TimeSpan.FromMilliseconds(135),
+            EasingFunction = new Microsoft.UI.Xaml.Media.Animation.CubicEase
+                { EasingMode = Microsoft.UI.Xaml.Media.Animation.EasingMode.EaseIn }
+        };
+        var transition = new Microsoft.UI.Xaml.Media.Animation.Storyboard { Children = { fade } };
+        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(fade, subtree);
+        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(fade, "Opacity");
+        searchExit = transition;
+        transition.Begin();
+        await Task.Delay(135);
+        transition.Stop();
+        return revision == searchTransition;
+    }
     private sealed record CollectionShortcut(int Id, int LeadFilm, string Title, string Initials, params string[] Aliases)
     {
         public string PlaybackTitle => Title + " Collection";
@@ -52,6 +80,9 @@ public sealed partial class MainWindow
     private void OpenSearchLanding()
     {
         if (destination == SearchLanding) return;
+        if (!InSearchView) searchReturn = destination is Home or "Series" or "Films" or "New & Popular" or Library or PersonalPage ? destination : Home;
+        searchTransition++;
+        searchExit?.Stop();
         RememberLoadedPage();
         CloseDetails();
         ClosePlayer();
@@ -68,12 +99,17 @@ public sealed partial class MainWindow
         if (loadedPages.TryGetValue(SearchLanding, out var saved))
         {
             foreach (var row in saved.Rows) Shelves.Children.Add(row);
-            CatalogView.UpdateLayout();
+            AnimateSearchElement(Shelves, 0);
+            if (saved.Rows.LastOrDefault() is VariableSizedWrapGrid cachedGrid)
+                for (var index = 0; index < cachedGrid.Children.Count; index++)
+                    if (cachedGrid.Children[index] is FrameworkElement tile)
+                        AnimateSearchElement(tile, Math.Min(index, 10) * 18);
             CatalogView.ChangeView(null, saved.Offset, null, true);
             return;
         }
         CatalogView.ChangeView(null, 0, null, true);
         var heading = new TextBlock { Text = "Explore collections", FontSize = 35 };
+        AnimateSearchElement(Shelves, 0);
         Shelves.Children.Add(heading);
         AnimateSearchElement(heading, 0);
         var grid = new VariableSizedWrapGrid { Orientation = Orientation.Horizontal, ItemWidth = 218, ItemHeight = 151 };

@@ -11,7 +11,7 @@ public sealed partial class MainWindow
     private sealed class NightframeSettings
     {
         public bool AutoFailover { get; set; } = true;
-        public bool PauseCast { get; set; } = true;
+        public bool HorizontalPosterWheel { get; set; } = true;
         public bool AutoTrailer { get; set; }
         public bool Motion { get; set; } = true;
         public bool RotateHero { get; set; } = true;
@@ -29,7 +29,6 @@ public sealed partial class MainWindow
     private string SettingsFile => Path.Combine(stateDirectory, "settings.json");
     private string settingsReturn = Home;
     private FrameworkElement? activeSettingsPanel;
-    private int lastSettingsCategory;
 
     private void LoadSettings()
     {
@@ -55,6 +54,8 @@ public sealed partial class MainWindow
     private void SettingsClicked(object sender, RoutedEventArgs args)
     {
         if (SettingsPage.Visibility == Visibility.Visible) return;
+        searchTransition++;
+        searchExit?.Stop();
         settingsReturn = loadedPages.ContainsKey(destination) || destination is Library or PersonalPage ? destination : Home;
         RememberLoadedPage();
         ClosePlayer();
@@ -114,7 +115,6 @@ public sealed partial class MainWindow
 
         var playback = SettingsGroup("Playback", "Playback", "Play");
         AddSettingToggle(playback, "Automatic provider failover", settings.AutoFailover, value => settings.AutoFailover = value);
-        AddSettingToggle(playback, "Show cast when playback is paused", settings.PauseCast, value => settings.PauseCast = value);
         AddSettingToggle(playback, "Play muted previews in title details", settings.AutoTrailer, value => settings.AutoTrailer = value);
         AddSettingChoice(playback, "Default provider", ProviderNames, settings.DefaultProvider, value => settings.DefaultProvider = value);
         AddSettingChoice(playback, "Default skip marker source", ["Auto", "SkipDB", "TheIntroDB", "Off"], settings.MarkerSource,
@@ -124,6 +124,8 @@ public sealed partial class MainWindow
         var captions = SettingsGroup("Appearance and captions", "Appearance", "Palette");
         AddSettingToggle(captions, "Interface animations", settings.Motion, value => ControlMotion.AllowMotion = settings.Motion = value);
         AddSettingToggle(captions, "Rotate the Home banner", settings.RotateHero, value => settings.RotateHero = value);
+        AddSettingToggle(captions, "Scroll poster rows with the mouse wheel", settings.HorizontalPosterWheel,
+            value => settings.HorizontalPosterWheel = value);
         AddSettingChoice(captions, "Local caption size", ["Small", "Standard", "Large", "Extra large"],
             Math.Max(0, Array.IndexOf(new[] { 17, 21, 26, 32 }, settings.CaptionSize)),
             value => SubtitleText.FontSize = settings.CaptionSize = new[] { 17, 21, 26, 32 }[value]);
@@ -140,9 +142,8 @@ public sealed partial class MainWindow
             });
         AddUpdateSettings();
         AddPersonalMediaSettings();
-        AddTraktSettings();
         UpdateSettingsLayout(SettingsPage.ActualWidth);
-        SettingsCategories.SelectedIndex = Math.Clamp(lastSettingsCategory, 0, SettingsCategories.Items.Count - 1);
+        SettingsCategories.SelectedIndex = 0;
         FadeIn(SettingsPage, .65);
     }
 
@@ -181,7 +182,6 @@ public sealed partial class MainWindow
     {
         if (SettingsCategories.SelectedItem is not ListViewItem { Tag: FrameworkElement panel }) return;
         if (activeSettingsPanel is not null) activeSettingsPanel.Visibility = Visibility.Collapsed;
-        lastSettingsCategory = SettingsCategories.SelectedIndex;
         activeSettingsPanel = panel;
         panel.Visibility = Visibility.Visible;
         SettingsScroll.UpdateLayout();

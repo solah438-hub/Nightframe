@@ -32,9 +32,21 @@ public sealed partial class MainWindow
             await ExitFullscreenAsync();
             return;
         }
-        if (DetailOverlay.Visibility != Visibility.Visible) return;
-        args.Handled = true;
-        await DismissDetailsAsync();
+        if (DetailOverlay.Visibility == Visibility.Visible)
+        {
+            args.Handled = true;
+            await DismissDetailsAsync();
+        }
+        else if (Search.IsSuggestionListOpen)
+        {
+            args.Handled = true;
+            Search.IsSuggestionListOpen = false;
+        }
+        else if (InSearchView)
+        {
+            args.Handled = true;
+            await BrowseAsync(searchReturn);
+        }
     }
 
     private void CloseDetails()

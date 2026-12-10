@@ -20,7 +20,9 @@ public sealed partial class MainWindow
     {
         if (playing is null) return;
         WakeFullscreenChrome();
-        SubtitleMenu.ShowAt(AppWindow.Presenter.Kind == AppWindowPresenterKind.FullScreen ? FullscreenCaptions : SubtitleButton);
+        SubtitleMenu.ShowAt(AppWindow.Presenter.Kind == AppWindowPresenterKind.FullScreen
+            ? nativePlayer is null ? PlayerHost : FullscreenCaptions
+            : SubtitleButton);
     }
 
     private void ToggleFullscreen()
@@ -43,7 +45,7 @@ public sealed partial class MainWindow
 
     private void WakeFullscreenChrome()
     {
-        if (playing is null || AppWindow.Presenter.Kind != AppWindowPresenterKind.FullScreen) return;
+        if (nativePlayer is null || AppWindow.Presenter.Kind != AppWindowPresenterKind.FullScreen) return;
         if (FullscreenChrome.Visibility != Visibility.Visible || hidingChrome)
         {
             hidingChrome = false;

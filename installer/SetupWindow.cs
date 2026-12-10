@@ -67,6 +67,10 @@ internal sealed class SetupWindow : Window
         Icon = EmbeddedImage("Nightframe.Icon");
         Width = 860;
         Height = 524;
+        var area = SystemParameters.WorkArea;
+        var scale = Math.Min(1, Math.Min((area.Width - 16) / Width, (area.Height - 16) / Height));
+        Width *= scale;
+        Height *= scale;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         ResizeMode = ResizeMode.NoResize;
         WindowStyle = WindowStyle.None;
@@ -74,7 +78,7 @@ internal sealed class SetupWindow : Window
         FontFamily = new FontFamily("Segoe UI");
         Foreground = TextBrush;
 
-        var layout = new Grid();
+        var layout = new Grid { LayoutTransform = new ScaleTransform(scale, scale) };
         layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(315) });
         layout.ColumnDefinitions.Add(new ColumnDefinition());
         Content = new Border { BorderBrush = BrushOf("#39494A"), BorderThickness = new Thickness(1), Child = layout };
@@ -187,7 +191,7 @@ internal sealed class SetupWindow : Window
         dismiss.Height = 29;
         dismiss.HorizontalAlignment = HorizontalAlignment.Right;
         dismiss.VerticalAlignment = VerticalAlignment.Top;
-        dismiss.Margin = new Thickness(0, -13, -12, 0);
+        dismiss.Margin = new Thickness(0, 0, 0, 0);
         dismiss.ToolTip = "Close setup";
         System.Windows.Automation.AutomationProperties.SetName(dismiss, "Close setup");
         dismiss.Click += delegate { Close(); };

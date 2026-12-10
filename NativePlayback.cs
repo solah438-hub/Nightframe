@@ -46,6 +46,7 @@ public sealed partial class MainWindow
         SetNativeControls(true);
         CatalogView.Visibility = Visibility.Collapsed;
         PlayerView.Visibility = Visibility.Visible;
+        RefreshWindowFrame();
         PlayerStatus.Text = "Opening video…";
         SetSkeleton(PlayerLoading, SkeletonLayout.Player);
         try
@@ -187,7 +188,17 @@ public sealed partial class MainWindow
         if (mediaPaused != wasPaused)
         {
             WakeFullscreenChrome();
-            if (mediaPaused) PersistCurrentPosition();
+            if (mediaPaused)
+            {
+                PersistCurrentPosition();
+                if (playing is { } title && playbackAttempt is { } attempt)
+                    _ = ShowPauseSynopsisAsync(title, attempt.Token);
+            }
+            else
+            {
+                synopsisDismissed = false;
+                HidePauseSynopsis();
+            }
         }
         if (!mediaEnded && !protectSavedPosition && diagnosticFile is null && session.PlaybackState == MediaPlaybackState.Playing &&
             CurrentCheckpoint() is { } checkpoint) RecordProgress(checkpoint);
@@ -202,6 +213,7 @@ public sealed partial class MainWindow
         if (!active) AutoAlignButton.Visibility = AnalyzeMarkersButton.Visibility = Visibility.Collapsed;
         Provider.Visibility = NextSourceButton.Visibility = SkipSource.Visibility =
             FullscreenProgress.Visibility = active ? Visibility.Collapsed : Visibility.Visible;
+        NativePlayPause.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void CloseNativeSource()

@@ -80,7 +80,7 @@ public sealed partial class MainWindow
         menu.Items.Add(ContextItem("TMDB and cache", "Folder", () => SettingsCategories.SelectedIndex = 0));
         menu.Items.Add(ContextItem("Check for updates", "RefreshCw", async () =>
         {
-            SettingsCategories.SelectedIndex = SettingsCategories.Items.Count - 1;
+            SettingsCategories.SelectedIndex = SettingsCategories.Items.Count - 2;
             await CheckForUpdatesAsync();
         }));
         menu.Items.Add(ContextItem("Back to browsing", "ArrowLeft", async () => await ReturnFromSettingsAsync()));

@@ -86,6 +86,7 @@ public sealed partial class MainWindow
 
     private async Task OpenUniverseAsync(UniverseShortcut shortcut)
     {
+        if (!await ExitSearchViewAsync()) return;
         var from = loadedPages.ContainsKey(destination) || destination == Library ? destination : SearchLanding;
         RememberLoadedPage();
         ClosePlayer();

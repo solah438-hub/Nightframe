@@ -1,6 +1,7 @@
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 using System.Text.Json;
@@ -70,6 +71,7 @@ public sealed partial class MainWindow
 
     private async Task BrowseAsync(string label = Home)
     {
+        if (!await ExitSearchViewAsync()) return;
         RememberLoadedPage();
         ClosePlayer();
         CloseDetails();
@@ -100,15 +102,16 @@ public sealed partial class MainWindow
             return;
         }
         if (label == Library) return;
-        if (loadedPages.TryGetValue(label, out var existing))
+        if (loadedPages.TryGetValue(label, out var existing) &&
+            DateTimeOffset.UtcNow - existing.RefreshedAt < TimeSpan.FromHours(24))
         {
             highlights = existing.Highlights;
             highlight = Math.Clamp(existing.Spotlight, 0, Math.Max(0, highlights.Length - 1));
             if (label == Home) ShowFeaturedTitle(highlights.ElementAtOrDefault(highlight));
             foreach (var row in existing.Rows) Shelves.Children.Add(row);
             SetStatus(existing.Status);
-            CatalogView.UpdateLayout();
-            CatalogView.ChangeView(null, existing.Offset, null, true);
+            CatalogView.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
+                () => { if (!token.IsCancellationRequested) CatalogView.ChangeView(null, existing.Offset, null, true); });
             return;
         }
         if (!catalog.IsConnected)
@@ -119,36 +122,83 @@ public sealed partial class MainWindow
             return;
         }
 
-        SetCatalogLoading(label == Home ? SkeletonLayout.Home : SkeletonLayout.Shelf);
+        var pageKey = CatalogPageKey(label);
+        var shownSnapshot = false;
         try
         {
+            var snapshot = await ReadCatalogPageAsync(pageKey, token);
+            if (token.IsCancellationRequested) return;
+            if (snapshot is not null)
+            {
+                RenderCatalogPage(label, snapshot.Shelves);
+                SaveLoadedPage(label, snapshot.RefreshedAt);
+                shownSnapshot = true;
+                if (DateTimeOffset.UtcNow - snapshot.RefreshedAt < TimeSpan.FromHours(24)) return;
+            }
+            else SetCatalogLoading(label == Home ? SkeletonLayout.Home : SkeletonLayout.Shelf);
             var sources = await PageSourcesAsync(label, token);
-            var rows = await Skeletons.WithMinimumAsync(Task.WhenAll(sources.Select(async source =>
+            var rows = await Task.WhenAll(sources.Select(async source =>
             {
                 if (source.Route.Length == 0) return (source, Array.Empty<Movie>(), (string?)null);
                 try { return (source, await catalog.TitlesAsync(source.Route, source.Type, token), (string?)null); }
                 catch (HttpRequestException ex) { return (source, Array.Empty<Movie>(), ex.Message); }
-            })), token);
+            }));
             if (token.IsCancellationRequested) return;
-            SetStatus(rows.All(row => row.Item2.Length == 0) ? rows.FirstOrDefault().Item3 ?? "No titles are available." : "");
-            if (label == Home)
+            var shelves = rows.Select(row => new CatalogShelf(row.source, row.Item2)).ToArray();
+            var now = DateTimeOffset.UtcNow;
+            if (rows.All(row => row.Item2.Length == 0))
             {
-                highlights = rows.SelectMany(row => row.Item2).Where(title => title.BackdropUri is not null)
-                    .DistinctBy(title => title.TitleKey).Take(6).ToArray();
-                ShowFeaturedTitle(highlights.FirstOrDefault());
+                if (!shownSnapshot) SetStatus(rows.FirstOrDefault().Item3 ?? "No titles are available.");
+                return;
             }
-            foreach (var row in rows) AddShelf(Shelves, row.source.Label, row.Item2, source: row.source);
-            if (cacheEpoch == NightframeCache.Epoch && rows.Any(row => row.Item2.Length > 0)) SaveLoadedPage(label);
+            if (!shownSnapshot)
+            {
+                RenderCatalogPage(label, shelves);
+                if (cacheEpoch == NightframeCache.Epoch) SaveLoadedPage(label, now);
+            }
+            else if (rows.All(row => row.Item3 is null))
+            {
+                // Keep the currently displayed shelves and scroll positions until the next visit.
+                loadedPages.Remove(label);
+            }
+            if (rows.All(row => row.Item3 is null))
+                await NightframeCache.SavePageAsync(pageKey, JsonSerializer.SerializeToUtf8Bytes(new CatalogPage(shelves, now)), cacheEpoch);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-        catch (Exception ex) { if (!token.IsCancellationRequested) SetStatus(ex.Message); }
+        catch (Exception ex) { if (!token.IsCancellationRequested && !shownSnapshot) SetStatus(ex.Message); }
         finally { if (!token.IsCancellationRequested) SetCatalogLoading(null); }
     }
 
-    private void SaveLoadedPage(string label)
+    private sealed record CatalogShelf(ShelfSource Source, Movie[] Titles);
+    private sealed record CatalogPage(CatalogShelf[] Shelves, DateTimeOffset RefreshedAt);
+    private string CatalogPageKey(string label) => "shelves/v1/" + label + "/" +
+        (label is "Films" or "Series" ? string.Join(",", settings.HiddenShelves.Order()) : "");
+
+    private static async Task<CatalogPage?> ReadCatalogPageAsync(string key, CancellationToken token)
+    {
+        try
+        {
+            var data = await NightframeCache.ReadPageAsync(key, token);
+            return data is null ? null : JsonSerializer.Deserialize<CatalogPage>(data);
+        }
+        catch (JsonException) { return null; }
+    }
+
+    private void RenderCatalogPage(string label, CatalogShelf[] rows)
+    {
+        if (label == Home)
+        {
+            highlights = rows.SelectMany(row => row.Titles).Where(title => title.BackdropUri is not null)
+                .DistinctBy(title => title.TitleKey).Take(6).ToArray();
+            ShowFeaturedTitle(highlights.FirstOrDefault());
+        }
+        foreach (var row in rows) AddShelf(Shelves, row.Source.Label, row.Titles, source: row.Source);
+    }
+
+    private void SaveLoadedPage(string label, DateTimeOffset? refreshedAt = null)
     {
         loadedPages[label] = new LoadedPage(Shelves.Children.Where(row => row != personalShelves).ToArray(),
-            highlights, Status.Text);
+            highlights, Status.Text) { RefreshedAt = refreshedAt ?? DateTimeOffset.UtcNow };
     }
 
     private async void SearchTextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
@@ -202,6 +252,8 @@ public sealed partial class MainWindow
         if (query.Length == 0) { OpenSearchLanding(); return; }
         if (ResolveUniverse(query) is { } shortcut) { await OpenUniverseAsync(shortcut); return; }
         if (ResolveCollection(query) is { } collection) { await OpenDiscoveryCollectionAsync(collection); return; }
+        if (!await ExitSearchViewAsync()) return;
+        if (!InSearchView) searchReturn = destination is Home or "Series" or "Films" or "New & Popular" or Library or PersonalPage ? destination : Home;
         RememberLoadedPage();
         ClosePlayer();
         CloseDetails();
@@ -270,11 +322,34 @@ public sealed partial class MainWindow
     {
         try
         {
-            if (await NightframeCache.ReloadIfDueAsync()) loadedPages.Clear();
+            if (await NightframeCache.RefreshDueAsync() && catalog.IsConnected)
+                _ = RefreshSavedCatalogAsync();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // Keep the current view usable and retry at the next scheduled check.
+        }
+    }
+
+    private async Task RefreshSavedCatalogAsync()
+    {
+        var epoch = NightframeCache.Epoch;
+        foreach (var label in new[] { Home, "Series", "Films", "New & Popular" })
+        {
+            if (epoch != NightframeCache.Epoch) return;
+            var key = CatalogPageKey(label);
+            try
+            {
+                var existing = await ReadCatalogPageAsync(key, CancellationToken.None);
+                if (existing is null || DateTimeOffset.UtcNow - existing.RefreshedAt < TimeSpan.FromHours(24)) continue;
+                var sources = await PageSourcesAsync(label, CancellationToken.None);
+                var shelves = await Task.WhenAll(sources.Select(async source => new CatalogShelf(source, source.Route.Length == 0
+                    ? [] : await catalog.TitlesAsync(source.Route, source.Type, CancellationToken.None))));
+                if (shelves.Any(shelf => shelf.Titles.Length > 0))
+                    await NightframeCache.SavePageAsync(key,
+                        JsonSerializer.SerializeToUtf8Bytes(new CatalogPage(shelves, DateTimeOffset.UtcNow)), epoch);
+            }
+            catch (Exception ex) when (ex is IOException or HttpRequestException or JsonException or InvalidOperationException or OperationCanceledException) { }
         }
     }
 
@@ -460,19 +535,29 @@ public sealed partial class MainWindow
                 { Heading(name), new TextBlock { Text = "No titles available for this shelf." } } });
             return;
         }
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Padding = new Thickness(0, 5, 0, 5) };
+        var row = new ItemsRepeater
+        {
+            ItemsSource = cards,
+            ItemTemplate = (DataTemplate)Root.Resources["ShelfCardTemplate"],
+            Layout = new StackLayout { Orientation = Orientation.Horizontal, Spacing = 12 },
+            HorizontalCacheLength = .75,
+            Margin = new Thickness(0, 5, 0, 5)
+        };
         var rail = new ScrollViewer
         {
             Content = row, HorizontalScrollMode = ScrollMode.Enabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
             VerticalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
             ZoomMode = ZoomMode.Disabled
         };
-        foreach (var title in cards)
+        row.ElementPrepared += (_, args) =>
         {
+            var title = cards[args.Index];
             var progress = savedProgress ? history.FirstOrDefault(item => item.Title.PlaybackKey == title.PlaybackKey) :
                 name == "My List" ? history.FirstOrDefault(item => !item.Watched && item.Title.TitleKey == title.TitleKey) : null;
-            row.Children.Add(Card(title, progress));
-        }
+            ((ContentControl)args.Element).Content = Card(title, progress);
+        };
+        row.ElementClearing += (_, args) => ((ContentControl)args.Element).Content = null;
+        row.AddHandler(UIElement.PointerWheelChangedEvent, new PointerEventHandler((_, args) => ScrollPosterRail(rail, args)), true);
 
         var bar = new Grid();
         var label = new Button
@@ -495,6 +580,30 @@ public sealed partial class MainWindow
         }
         bar.Children.Add(arrows);
         target.Children.Add(new StackPanel { Spacing = 8, Children = { bar, rail } });
+    }
+
+    private void ScrollPosterRail(ScrollViewer rail, PointerRoutedEventArgs args)
+    {
+        var wheel = args.GetCurrentPoint(rail).Properties;
+        if (wheel.IsHorizontalMouseWheel || wheel.MouseWheelDelta == 0) return;
+        var change = -wheel.MouseWheelDelta * 1.3;
+        if (settings.HorizontalPosterWheel)
+        {
+            var target = Math.Clamp(rail.HorizontalOffset + change, 0, rail.ScrollableWidth);
+            if (Math.Abs(target - rail.HorizontalOffset) > .1)
+            {
+                args.Handled = true;
+                rail.ChangeView(target, null, null);
+                return;
+            }
+        }
+        for (var parent = VisualTreeHelper.GetParent(rail); parent is not null; parent = VisualTreeHelper.GetParent(parent))
+        {
+            if (parent is not ScrollViewer vertical || vertical.VerticalScrollMode == ScrollMode.Disabled) continue;
+            args.Handled = true;
+            vertical.ChangeView(null, Math.Clamp(vertical.VerticalOffset + change, 0, vertical.ScrollableHeight), null);
+            return;
+        }
     }
 
     private Button Card(Movie title, WatchProgress? progress = null)
@@ -603,11 +712,13 @@ public sealed partial class MainWindow
         if (uri is null) return;
         try
         {
-            var bitmap = await LoadArtworkAsync(uri);
+            var job = LoadArtworkAsync(uri);
+            var alreadyDecoded = job.IsCompletedSuccessfully;
+            var bitmap = await job;
             if (!Equals(image.Tag, request)) return;
             image.Source = bitmap;
             image.Opacity = 1;
-            FadeIn(image, 0);
+            if (!alreadyDecoded) FadeIn(image, 0);
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException or System.Runtime.InteropServices.COMException)
         {
@@ -615,7 +726,18 @@ public sealed partial class MainWindow
         }
     }
 
-    private static async Task<ImageSource> LoadArtworkAsync(string uri)
+    private readonly Dictionary<(int Epoch, string Uri), Task<ImageSource>> decodedArtwork = [];
+
+    private Task<ImageSource> LoadArtworkAsync(string uri)
+    {
+        var key = (NightframeCache.Epoch, uri);
+        if (decodedArtwork.TryGetValue(key, out var existing) && !existing.IsFaulted && !existing.IsCanceled)
+            return existing;
+        if (decodedArtwork.Count >= 96) decodedArtwork.Remove(decodedArtwork.Keys.First());
+        return decodedArtwork[key] = DecodeArtworkAsync(uri);
+    }
+
+    private static async Task<ImageSource> DecodeArtworkAsync(string uri)
     {
         var bytes = await NightframeCache.ArtworkAsync(uri);
         using var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream();

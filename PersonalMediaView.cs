@@ -76,7 +76,7 @@ public sealed partial class MainWindow
         open.Click += async (_, _) => await OpenLocalFileAsync();
         var configure = new Button();
         LucideMotion.SetButton(configure, "Settings", "Media settings");
-        configure.Click += (_, _) => { SettingsClicked(SettingsButton, new RoutedEventArgs()); SettingsCategories.SelectedIndex = SettingsCategories.Items.Count - 2; };
+        configure.Click += (_, _) => { SettingsClicked(SettingsButton, new RoutedEventArgs()); SettingsCategories.SelectedIndex = SettingsCategories.Items.Count - 1; };
         Shelves.Children.Add(Heading(PersonalPage));
         Shelves.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { open, configure } });
         AddShelf(Shelves, "Recent personal media", history.Where(entry => entry.Title.Personal is not null).Select(entry => entry.Title), savedProgress: true);

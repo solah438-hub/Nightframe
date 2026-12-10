@@ -129,14 +129,27 @@ public sealed partial class MainWindow
 
     private async Task LoadConnectedMoviesAsync(Movie title, CancellationToken cancellation)
     {
-        if (title.IsSeries || title.Collection is not { } collection) return;
         try
         {
-            var parts = await catalog.CollectionAsync(collection.Id, cancellation);
-            if (!cancellation.IsCancellationRequested)
-                AddShelf(CollectionShelves, collection.Name, parts);
+            if (!title.IsSeries && title.Collection is { } collection)
+            {
+                var parts = await catalog.CollectionAsync(collection.Id, cancellation);
+                if (!cancellation.IsCancellationRequested && parts.Length > 0)
+                {
+                    AddShelf(CollectionShelves, collection.Name, parts);
+                    return;
+                }
+            }
+            var type = title.IsSeries ? "tv" : "movie";
+            var related = await catalog.RecommendationsAsync(title, cancellation);
+            if (!related.Any(movie => movie.Id != title.Id && movie.MediaType == type))
+                related = await catalog.TitlesAsync($"{type}/{title.Id}/similar", type, cancellation);
+            var matches = related.Where(movie => movie.Id != title.Id && movie.MediaType == type)
+                .DistinctBy(movie => movie.TitleKey).ToArray();
+            if (!cancellation.IsCancellationRequested && matches.Length > 0)
+                AddShelf(CollectionShelves, title.IsSeries ? "Series like this" : "Movies like this", matches);
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
-        catch (HttpRequestException) { }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or System.Text.Json.JsonException) { }
     }
 }

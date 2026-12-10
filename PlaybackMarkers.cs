@@ -138,11 +138,11 @@ public sealed partial class MainWindow
         }
         else ApplyCheckpoint(movie, message, duration);
         if (justPaused && !message.Ended) PersistCurrentPosition();
-        if (justPaused) _ = ShowPauseCastAsync(movie, cancellation);
+        if (justPaused) _ = ShowPauseSynopsisAsync(movie, cancellation);
         if (!mediaPaused || mediaEnded)
         {
-            if (pausedCastOpen) HidePauseCast();
-            castDismissed = false;
+            if (pausedSynopsisOpen) HidePauseSynopsis();
+            synopsisDismissed = false;
         }
         if (message.Advancing && seekRequest is null && resume is null && !protectSavedPosition &&
             diagnosticFile is null && CurrentCheckpoint() is { } checkpoint)

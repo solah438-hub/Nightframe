@@ -96,6 +96,14 @@ internal sealed class Catalog
             .Where(item => mediaType is not null || item.MediaType is "movie" or "tv")
             .Select(item => Normalize(item, mediaType ?? item.MediaType!)).ToArray();
 
+    public async Task<Movie[]> RecommendationsAsync(Movie title, CancellationToken cancellation)
+    {
+        var type = title.IsSeries ? "tv" : "movie";
+        var list = await GetAsync<Page>($"{type}/{title.Id}/recommendations", cancellation);
+        return list.Results.Where(item => item.Id != title.Id && (item.MediaType is null || item.MediaType == type))
+            .Select(item => Normalize(item, type)).ToArray();
+    }
+
     public async Task<Movie> DetailsAsync(Movie title, CancellationToken cancellation)
     {
         var type = title.IsSeries ? "tv" : "movie";

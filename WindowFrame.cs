@@ -52,10 +52,11 @@ public sealed partial class MainWindow
     {
         var fullscreen = AppWindow.Presenter.Kind == AppWindowPresenterKind.FullScreen;
         var compact = AppWindow.Presenter.Kind == AppWindowPresenterKind.CompactOverlay;
+        var inPlayer = PlayerView.Visibility == Visibility.Visible;
         CaptionRow.Height = new GridLength(fullscreen || compact ? 0 : 40);
-        NavigationRow.Height = new GridLength(fullscreen || compact ? 0 : 62);
+        NavigationRow.Height = new GridLength(fullscreen || compact || inPlayer ? 0 : 62);
         CaptionStrip.Visibility = fullscreen || compact ? Visibility.Collapsed : Visibility.Visible;
-        NavigationStrip.Visibility = fullscreen || compact ? Visibility.Collapsed : Visibility.Visible;
+        NavigationStrip.Visibility = fullscreen || compact || inPlayer ? Visibility.Collapsed : Visibility.Visible;
         PlayerToolbar.Visibility = fullscreen || compact ? Visibility.Collapsed : Visibility.Visible;
         PlayerActions.Visibility = fullscreen || compact ? Visibility.Collapsed : Visibility.Visible;
         ExitCompactButton.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
@@ -64,8 +65,9 @@ public sealed partial class MainWindow
         PlayerHost.CornerRadius = new CornerRadius(fullscreen || compact ? 0 : 12);
         if (fullscreen)
         {
-            HidePauseCast();
-            WakeFullscreenChrome();
+            HidePauseSynopsis();
+            if (nativePlayer is not null) WakeFullscreenChrome();
+            else ResetFullscreenChrome();
             UpdateFullscreenTime();
         }
         else ResetFullscreenChrome();

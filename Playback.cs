@@ -39,6 +39,7 @@ public sealed partial class MainWindow
         LucideMotion.SetButton(MiniPlayer, "Shrink", "Mini player");
         CatalogView.Visibility = Visibility.Collapsed;
         PlayerView.Visibility = Visibility.Visible;
+        RefreshWindowFrame();
         var args = Environment.GetCommandLineArgs();
         var index = diagnosticFile is not null && args.Length > 3 && int.TryParse(args[3], out var value)
             ? Math.Clamp(value, 0, ProviderNames.Length - 1)
@@ -52,6 +53,7 @@ public sealed partial class MainWindow
     private async void ProviderChanged(object sender, SelectionChangedEventArgs args)
     {
         if (configuringProvider || playing is null || Provider.SelectedIndex < 0 || Provider.SelectedIndex == activeProvider) return;
+        PlayerOptions.Hide();
         var prior = protectSavedPosition ? history.FirstOrDefault(item => !item.Watched &&
             item.Title.PlaybackKey == playing?.PlaybackKey) : CurrentCheckpoint();
         if (prior is not null) resume = prior;
@@ -67,6 +69,7 @@ public sealed partial class MainWindow
 
     private async void NextEpisodeClicked(object sender, RoutedEventArgs args)
     {
+        PlayerOptions.Hide();
         if (playing is not { IsSeries: true, SeasonNumber: int season, EpisodeNumber: int episode } title) return;
         NextEpisodeButton.IsEnabled = false;
         try
@@ -101,7 +104,8 @@ public sealed partial class MainWindow
     private void ResetSource()
     {
         CloseNativeSource();
-        HidePauseCast();
+        HidePauseSynopsis();
+        synopsisDismissed = false;
         chapters = [];
         importedChapters = [];
         embeddedCaptionsAvailable = false;
@@ -122,6 +126,13 @@ public sealed partial class MainWindow
 
     private void ClosePlayer()
     {
+        if (PlayerView.Visibility == Visibility.Collapsed && playing is null)
+        {
+            CatalogView.Visibility = Visibility.Visible;
+            return;
+        }
+        PlayerOptions.Hide();
+        SubtitleMenu.Hide();
         var hadPlayback = playing is not null;
         PersistCurrentPosition();
         ResetSource();
@@ -133,6 +144,7 @@ public sealed partial class MainWindow
         resume = null;
         PlayerView.Visibility = Visibility.Collapsed;
         CatalogView.Visibility = Visibility.Visible;
+        RefreshWindowFrame();
         if (hadPlayback) RenderPersonalShelves();
     }
 

@@ -4,7 +4,6 @@
 
 | Feature | What Nightframe could add | GitHub reference |
 | --- | --- | --- |
-| **Trakt library sync** | Connect a Trakt account and sync My List, watch history, and watched status. Match films and episodes by their external IDs. Use an explicit first-sync preview and deduplicate entries before merging. | [Trakt API](https://github.com/trakt/trakt-api) |
 | **Personal media server** | Browse a Jellyfin library alongside the TMDB catalog, resume using server-side progress, and choose available versions and tracks. Keep library access credentials in Windows Credential Manager. | [Jellyfin C# SDK](https://github.com/jellyfin/jellyfin-sdk-csharp) |
 | **Local playback** | Open an owned video file in Nightframe with chapter navigation, audio-track switching, and subtitle controls. WinUI embedding and native runtime packaging are the main integration work. | [LibVLCSharp](https://github.com/videolan/libvlcsharp) |
 | **Automatic subtitle alignment** | Offer one-click sync for a local video and subtitle pair, with a preview and an option to save the aligned subtitle as a separate file. The existing manual offset still works when no accessible audio is available for analysis. | [FFsubsync](https://github.com/smacke/ffsubsync) |

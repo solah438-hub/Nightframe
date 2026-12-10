@@ -20,10 +20,12 @@ public sealed class LucideMotion : DependencyObject
     internal static string Glyph(string name) => (string)Application.Current.Resources["Icon" + name];
     private static FontFamily Font => (FontFamily)Application.Current.Resources["LucideFont"];
 
-    internal static FontIcon Create(string name, double size = 16) => new()
+    internal static FontIcon Create(string name, double size = 16)
     {
-        Glyph = Glyph(name), FontFamily = Font, FontSize = size, VerticalAlignment = VerticalAlignment.Center
-    };
+        var icon = new FontIcon { Glyph = Glyph(name), FontFamily = Font, FontSize = size, VerticalAlignment = VerticalAlignment.Center };
+        SetEnabled(icon, true);
+        return icon;
+    }
 
     internal static StackPanel Label(string icon, string text, double size = 16) => new()
     {
@@ -98,7 +100,7 @@ public sealed class LucideMotion : DependencyObject
         var scale = compositor.CreateVector3KeyFrameAnimation();
         scale.Duration = duration;
         scale.InsertKeyFrame(0, Vector3.One);
-        scale.InsertKeyFrame(.35f, new Vector3(1.18f, 1.18f, 1), ease);
+        scale.InsertKeyFrame(.35f, new Vector3(1.28f, 1.28f, 1), ease);
         scale.InsertKeyFrame(.68f, new Vector3(.96f, .96f, 1), ease);
         scale.InsertKeyFrame(1, Vector3.One, ease);
         visual.StartAnimation("Scale", scale);

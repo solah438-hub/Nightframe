@@ -139,7 +139,11 @@ public sealed partial class MainWindow
 
     private DateTimeOffset lastHeartbeatForResume;
 
-    private void MiniPlayerClicked(object sender, RoutedEventArgs args) => ToggleMiniPlayer();
+    private void MiniPlayerClicked(object sender, RoutedEventArgs args)
+    {
+        PlayerOptions.Hide();
+        ToggleMiniPlayer();
+    }
 
     private void ToggleMiniPlayer()
     {
@@ -215,6 +219,7 @@ public sealed partial class MainWindow
 
     private async void DiagnosticsClicked(object sender, RoutedEventArgs args)
     {
+        PlayerOptions.Hide();
         var provider = Provider.SelectedItem as string ?? "Waiting";
         var duration = playbackDuration > 0 ? TimeSpan.FromMilliseconds(playbackDuration).ToString(@"h\:mm\:ss\.fff") : "Waiting";
         var text = $"Provider   {provider}\nMeasured runtime   {duration}\n" +

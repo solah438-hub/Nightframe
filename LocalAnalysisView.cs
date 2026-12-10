@@ -61,6 +61,7 @@ public sealed partial class MainWindow
 
     private async void AnalyzeMarkersClicked(object sender, RoutedEventArgs args)
     {
+        PlayerOptions.Hide();
         if (nativeFile is not { } file || playbackAttempt is not { } attempt || !nativeReady ||
             LocalMarkerPath() is not { } markerFile) return;
         var ffmpeg = MediaTools.Find(settings.Ffmpeg, "ffmpeg.exe");

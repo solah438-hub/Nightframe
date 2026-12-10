@@ -4,7 +4,7 @@
     xmlns:muxc="using:Microsoft.UI.Xaml.Controls"
     xmlns:local="using:Nightframe"
     Title="Nightframe">
-    <Grid x:Name="Root" RequestedTheme="Dark" Background="#0B1012">
+    <Grid x:Name="Root" RequestedTheme="Dark" Background="#0B1012" KeyboardAcceleratorPlacementMode="Hidden">
         <Grid.KeyboardAccelerators>
             <KeyboardAccelerator Key="Escape" Invoked="EscapeInvoked"/>
             <KeyboardAccelerator Key="Space" Invoked="PlayerShortcut"/>
@@ -16,6 +16,9 @@
             <KeyboardAccelerator Key="R" Invoked="PlayerShortcut"/>
         </Grid.KeyboardAccelerators>
         <Grid.Resources>
+            <DataTemplate x:Key="ShelfCardTemplate">
+                <ContentControl HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+            </DataTemplate>
             <LinearGradientBrush x:Key="DetailGradient" StartPoint="0,0" EndPoint="0,1">
                 <GradientStop Color="#00121B1E" Offset="0.4"/>
                 <GradientStop Color="#FF121B1E" Offset="1"/>
@@ -52,7 +55,7 @@
             </Grid>
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" Margin="0,0,6,0" VerticalAlignment="Center">
                 <Button Style="{StaticResource CaptionButton}" Click="MinimizeClicked" AutomationProperties.Name="Minimize" ToolTipService.ToolTip="Minimize">
-                    <FontIcon Glyph="{StaticResource IconMinus}" FontSize="11"/>
+                    <FontIcon Glyph="{StaticResource IconMinus}" FontSize="13" local:LucideMotion.Enabled="True"/>
                 </Button>
                 <Button x:Name="MaximizeButton" Style="{StaticResource CaptionButton}" Click="MaximizeClicked" AutomationProperties.Name="Maximize" ToolTipService.ToolTip="Maximize">
                     <FontIcon x:Name="MaximizeGlyph" Glyph="{StaticResource IconMaximize}" FontSize="11"/>
@@ -62,7 +65,7 @@
                         <SolidColorBrush x:Key="NightframeButtonHoverTint" Color="#88AE4650"/>
                         <SolidColorBrush x:Key="NightframeButtonPressTint" Color="#AA892B35"/>
                     </Button.Resources>
-                    <FontIcon Glyph="{StaticResource IconX}" FontSize="11"/>
+                    <FontIcon Glyph="{StaticResource IconX}" FontSize="13" local:LucideMotion.Enabled="True"/>
                 </Button>
             </StackPanel>
         </Grid>
@@ -106,7 +109,7 @@
                 </Button>
             </Grid>
             <Button x:Name="SettingsButton" Grid.Column="3" Click="SettingsClicked" ToolTipService.ToolTip="Settings" AutomationProperties.Name="Settings">
-                <FontIcon Glyph="{StaticResource IconSettings}" FontSize="15"/>
+                <FontIcon Glyph="{StaticResource IconSettings}" FontSize="17" local:LucideMotion.Enabled="True"/>
             </Button>
         </Grid>
 
@@ -274,12 +277,14 @@
         <Grid x:Name="PlayerView" Grid.Row="2" Visibility="Collapsed" Background="#070B0D" Padding="22,14,22,18" RowSpacing="10"
               PointerMoved="PlayerPointerMoved">
             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-            <Grid x:Name="PlayerToolbar" ColumnSpacing="10">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <Grid x:Name="PlayerToolbar" ColumnSpacing="12" Margin="0,0,0,3">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <Button x:Name="PlayerBack" Style="{StaticResource PlayerButton}" Click="ClosePlayerClicked"/>
-                <TextBlock x:Name="NowPlaying" Grid.Column="1" FontSize="21" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                <ComboBox x:Name="Provider" Grid.Column="2" MinWidth="112" SelectionChanged="ProviderChanged" AutomationProperties.Name="Playback provider"/>
-                <Button x:Name="NextSourceButton" Grid.Column="3" Style="{StaticResource PlayerButton}" Click="NextSourceClicked" AutomationProperties.Name="Next source"><StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="{StaticResource IconArrowRight}" FontSize="14"/><TextBlock Text="Next source"/></StackPanel></Button>
+                <TextBlock x:Name="NowPlaying" Grid.Column="1" FontFamily="{StaticResource DisplayFont}"
+                           FontSize="24" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                <Button Grid.Column="2" Style="{StaticResource PlayerButton}" Click="FullscreenClicked" AutomationProperties.Name="Fullscreen" ToolTipService.ToolTip="Fullscreen">
+                    <FontIcon Glyph="{StaticResource IconExpand}" FontSize="17"/>
+                </Button>
             </Grid>
             <Border Grid.Row="1" Background="Black" CornerRadius="12" x:Name="PlayerHost"/>
             <Border Grid.Row="1" x:Name="ScrubPreview" Visibility="Collapsed" IsHitTestVisible="False" Canvas.ZIndex="3"
@@ -301,18 +306,28 @@
                 <TextBlock x:Name="SubtitleText" Foreground="White" FontSize="21" FontWeight="SemiBold"
                            TextAlignment="Center" TextWrapping="Wrap" MaxWidth="860"/>
             </Border>
-            <Border Grid.Row="1" x:Name="PauseCastPanel" Visibility="Collapsed" VerticalAlignment="Top" Margin="12"
-                    Background="#EC10191C" CornerRadius="12" Padding="16">
-                <StackPanel Spacing="9">
-                    <Grid>
-                        <TextBlock Text="Cast" FontSize="20" VerticalAlignment="Center"/>
-                        <Button Content="Dismiss" Click="DismissCastClicked" HorizontalAlignment="Right"/>
+            <Border Grid.Row="1" x:Name="PauseSynopsisPanel" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Right"
+                    Margin="16" Background="#F2131E20" BorderBrush="#62736F" BorderThickness="1" CornerRadius="16" Padding="17">
+                <Grid ColumnSpacing="13">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                    <Border x:Name="PausePosterFrame" Width="88" Height="132" Background="#25383A" VerticalAlignment="Top" CornerRadius="8">
+                        <Image x:Name="PausePoster" Stretch="UniformToFill"/>
+                    </Border>
+                    <Grid Grid.Column="1" RowSpacing="7">
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                        <Grid>
+                            <TextBlock Text="Paused" VerticalAlignment="Center" Foreground="#EBC282" FontWeight="SemiBold"/>
+                            <Button Click="DismissPauseClicked" HorizontalAlignment="Right" Padding="7,4" AutomationProperties.Name="Dismiss synopsis">
+                                <FontIcon Glyph="{StaticResource IconX}" FontSize="13"/>
+                            </Button>
+                        </Grid>
+                        <TextBlock Grid.Row="1" x:Name="PauseTitle" FontFamily="{StaticResource DisplayFont}" FontSize="20"
+                                   TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"/>
+                        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled">
+                            <TextBlock x:Name="PauseSynopsis" TextWrapping="Wrap" Foreground="#D4E1DE" LineHeight="21"/>
+                        </ScrollViewer>
                     </Grid>
-                    <ScrollViewer HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Hidden"
-                                  VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
-                        <StackPanel x:Name="CastStrip" Orientation="Horizontal" Spacing="10"/>
-                    </ScrollViewer>
-                </StackPanel>
+                </Grid>
             </Border>
             <Border Grid.Row="1" x:Name="FullscreenChrome" Visibility="Collapsed" CornerRadius="12"
                     Background="#EC142023" BorderBrush="#645944" BorderThickness="1"
@@ -339,43 +354,46 @@
                     </Grid>
                 </StackPanel>
             </Border>
-            <Grid x:Name="PlayerActions" Grid.Row="2" ColumnSpacing="10">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <StackPanel Spacing="4">
-                    <Slider x:Name="NativeTimeline" Visibility="Collapsed" Minimum="0" Maximum="1" StepFrequency=".25" IsThumbToolTipEnabled="False"
-                            AutomationProperties.Name="Seek timeline" ValueChanged="NativeTimelineChanged"
-                            PointerExited="ScrubPointerExited"/>
-                    <TextBlock x:Name="PlayerStatus" Foreground="#A9BABA" TextWrapping="Wrap" VerticalAlignment="Center"/>
-                    <ScrollViewer HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Hidden" VerticalScrollMode="Disabled">
-                        <StackPanel Orientation="Horizontal" Spacing="4">
-                            <Button Style="{StaticResource PlayerButton}" Click="ReplayCaptionsClicked" ToolTipService.ToolTip="Rewind 10 seconds with captions" AutomationProperties.Name="Replay with captions"><StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="{StaticResource IconRotateCcw}" FontSize="14"/><TextBlock Text="Replay with captions"/></StackPanel></Button>
-                            <Button Style="{StaticResource PlayerButton}" Click="EditionsClicked" AutomationProperties.Name="Editions"><StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="{StaticResource IconLayers}" FontSize="14"/><TextBlock Text="Editions"/></StackPanel></Button>
-                            <Button x:Name="ChaptersButton" Style="{StaticResource PlayerButton}" Click="ChaptersClicked"/>
-                            <Button x:Name="AnalyzeMarkersButton" Content="Analyze intro and credits" Visibility="Collapsed" Click="AnalyzeMarkersClicked"/>
-                            <Button Style="{StaticResource PlayerButton}" Click="FullscreenClicked" AutomationProperties.Name="Fullscreen"><StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="{StaticResource IconExpand}" FontSize="14"/><TextBlock Text="Fullscreen"/></StackPanel></Button>
-                        </StackPanel>
-                    </ScrollViewer>
-                    <StackPanel Orientation="Horizontal" Spacing="4">
-                        <Button Style="{StaticResource PlayerButton}" Click="BackTenClicked" AutomationProperties.Name="Back 10 seconds"><StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="{StaticResource IconRewind}" FontSize="14"/><TextBlock Text="10 sec"/></StackPanel></Button>
-                        <Button Style="{StaticResource PlayerButton}" Click="PlayPauseClicked" AutomationProperties.Name="Play / pause"><StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="{StaticResource IconPlay}" FontSize="14"/><TextBlock Text="Play / pause"/></StackPanel></Button>
-                        <Button Style="{StaticResource PlayerButton}" Click="ForwardTenClicked" AutomationProperties.Name="Forward 10 seconds"><StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="{StaticResource IconFastForward}" FontSize="14"/><TextBlock Text="10 sec"/></StackPanel></Button>
-                        <Button x:Name="MiniPlayer" Content="Mini player" Click="MiniPlayerClicked"/>
-                        <Button Click="DiagnosticsClicked" AutomationProperties.Name="Diagnostics"><StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="{StaticResource IconInfo}" FontSize="14"/><TextBlock Text="Diagnostics"/></StackPanel></Button>
-                        <Button x:Name="NextEpisodeButton" Click="NextEpisodeClicked" Visibility="Collapsed"/>
-                    </StackPanel>
-                </StackPanel>
-                <Button Grid.Column="1" x:Name="SkipSegment" Click="SkipSegmentClicked"
-                        Visibility="Collapsed" Background="#EBC282" Foreground="#142022" Padding="16,8" />
-                <ComboBox Grid.Column="2" x:Name="SkipSource" SelectedIndex="0" SelectionChanged="SkipSourceChanged"
-                          AutomationProperties.Name="Skip timestamp source" ToolTipService.ToolTip="Skip timestamp source">
-                    <x:String>Auto · Skip markers</x:String>
-                    <x:String>SkipDB</x:String>
-                    <x:String>TheIntroDB</x:String>
-                    <x:String>Skip markers off</x:String>
-                </ComboBox>
-                <Button Grid.Column="3" x:Name="SubtitleButton" Style="{StaticResource PlayerButton}">
+            <Border x:Name="PlayerActions" Grid.Row="2" Background="#111B1D" BorderBrush="#293B3D" BorderThickness="1"
+                    CornerRadius="12" Padding="10,7">
+                <Grid RowSpacing="7" ColumnSpacing="7">
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <Slider x:Name="NativeTimeline" Grid.ColumnSpan="4" Visibility="Collapsed" Minimum="0" Maximum="1" StepFrequency=".25"
+                            IsThumbToolTipEnabled="False" AutomationProperties.Name="Seek timeline" ValueChanged="NativeTimelineChanged" PointerExited="ScrubPointerExited"/>
+                    <Grid Grid.Row="1" ColumnSpacing="7" VerticalAlignment="Center">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <Button x:Name="NativePlayPause" Visibility="Collapsed" Click="PlayPauseClicked" AutomationProperties.Name="Play / pause">
+                            <FontIcon Glyph="{StaticResource IconPlay}" FontSize="16"/>
+                        </Button>
+                        <TextBlock x:Name="PlayerStatus" Grid.Column="1" Foreground="#A9BABA" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                    </Grid>
+                    <Button Grid.Row="1" Grid.Column="1" x:Name="SkipSegment" Click="SkipSegmentClicked"
+                            Visibility="Collapsed" Background="#EBC282" Foreground="#142022" Padding="12,7"/>
+                    <Button Grid.Row="1" Grid.Column="2" x:Name="PlayerOptionsButton" Style="{StaticResource PlayerButton}">
+                        <Button.Flyout>
+                            <Flyout x:Name="PlayerOptions" Placement="TopEdgeAlignedRight">
+                                <StackPanel Spacing="8" Width="255">
+                                    <TextBlock Text="Playback options" FontWeight="SemiBold" FontSize="17"/>
+                                    <ComboBox x:Name="Provider" Header="Video source" MinWidth="135" SelectionChanged="ProviderChanged"
+                                              AutomationProperties.Name="Playback provider"/>
+                                    <Button x:Name="NextSourceButton" Content="Next source" Click="NextSourceClicked"/>
+                                    <ComboBox x:Name="SkipSource" Header="Skip markers" SelectedIndex="0" SelectionChanged="SkipSourceChanged"
+                                              AutomationProperties.Name="Skip timestamp source">
+                                        <x:String>Auto</x:String><x:String>SkipDB</x:String><x:String>TheIntroDB</x:String><x:String>Off</x:String>
+                                    </ComboBox>
+                                    <Button Content="Replay with captions" Click="ReplayCaptionsClicked"/>
+                                    <Button Content="Playback editions" Click="EditionsClicked"/>
+                                    <Button x:Name="ChaptersButton" Click="ChaptersClicked"/>
+                                    <Button x:Name="AnalyzeMarkersButton" Content="Analyze intro and credits" Visibility="Collapsed" Click="AnalyzeMarkersClicked"/>
+                                    <Button x:Name="MiniPlayer" Content="Mini player" Click="MiniPlayerClicked"/>
+                                    <Button x:Name="NextEpisodeButton" Click="NextEpisodeClicked" Visibility="Collapsed"/>
+                                    <Button Content="Diagnostics" Click="DiagnosticsClicked"/>
+                                </StackPanel>
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
+                    <Button Grid.Row="1" Grid.Column="3" x:Name="SubtitleButton" Style="{StaticResource PlayerButton}">
                     <Button.Flyout>
                         <Flyout x:Name="SubtitleMenu">
                             <StackPanel Width="290" Spacing="10">
@@ -399,7 +417,8 @@
                         </Flyout>
                     </Button.Flyout>
                 </Button>
-            </Grid>
+                </Grid>
+            </Border>
         </Grid>
         <Grid x:Name="Splash" Grid.RowSpan="3" Canvas.ZIndex="10" Background="#0B1012">
             <Image Source="ms-appx:///Assets/Arrival.png" Stretch="UniformToFill" Opacity="0.38"/>
