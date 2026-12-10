@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -366,15 +367,39 @@ internal sealed class SetupWindow : Window
     private void ShowGuide()
     {
         var guide = new Window { Title = "Nightframe · TMDB key guide", Owner = this, Icon = Icon, Width = 660, Height = 580,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner, ResizeMode = ResizeMode.CanResizeWithGrip,
-            MinWidth = 480, MinHeight = 390, Background = BackgroundBrush, Foreground = TextBrush,
-            FontFamily = FontFamily, ShowInTaskbar = false, WindowStyle = WindowStyle.None };
-        var frame = new Grid { Margin = new Thickness(26, 20, 26, 20) };
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, ResizeMode = ResizeMode.NoResize,
+            Foreground = TextBrush, FontFamily = FontFamily, ShowInTaskbar = false, WindowStyle = WindowStyle.None,
+            AllowsTransparency = true, Background = Brushes.Transparent };
+        var frame = new Grid();
+        frame.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         frame.RowDefinitions.Add(new RowDefinition());
         frame.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        guide.Content = new Border { BorderBrush = BrushOf("#526764"), BorderThickness = new Thickness(1), Child = frame };
+        guide.Content = new Border { BorderBrush = BrushOf("#526764"), BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(12), Background = BackgroundBrush, Child = frame };
+        var titleBar = new DockPanel { Background = Brushes.Transparent, Margin = new Thickness(24, 14, 14, 0) };
+        titleBar.MouseLeftButtonDown += delegate(object sender, System.Windows.Input.MouseButtonEventArgs args)
+        {
+            if (args.ChangedButton == System.Windows.Input.MouseButton.Left) guide.DragMove();
+        };
+        var dismiss = MakeButton("×", false);
+        dismiss.Width = dismiss.MinWidth = 34;
+        dismiss.Height = 32;
+        dismiss.ToolTip = "Close TMDB guide";
+        System.Windows.Automation.AutomationProperties.SetName(dismiss, "Close TMDB guide");
+        dismiss.Click += delegate { guide.Close(); };
+        DockPanel.SetDock(dismiss, Dock.Right);
+        titleBar.Children.Add(dismiss);
+        var titleMark = Label("NIGHTFRAME  /  SETUP GUIDE", 11, Gold, true);
+        titleMark.VerticalAlignment = VerticalAlignment.Center;
+        titleBar.Children.Add(titleMark);
+        frame.Children.Add(titleBar);
+
         var copy = new StackPanel { Margin = new Thickness(0, 0, 12, 0) };
-        frame.Children.Add(new ScrollViewer { Content = copy, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        var scroll = new ScrollViewer { Content = copy, Margin = new Thickness(24, 6, 18, 0),
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        scroll.Resources.Add(typeof(ScrollBar), GuideScrollBarStyle());
+        Grid.SetRow(scroll, 1);
+        frame.Children.Add(scroll);
         copy.Children.Add(Label("Get your TMDB API key", 31, TextBrush, true));
         AddGuideStep(copy, "1. Create and verify a TMDB account",
             "Register with an email address, open the verification email from TMDB, then sign in.",
@@ -389,14 +414,68 @@ internal sealed class SetupWindow : Window
             "Copy API Key (v3 auth) or API Read Access Token from the API page. Return to setup, paste it into the masked field and select Verify and continue. After installation, you can change it in Nightframe under Settings → TMDB and cache.",
             "Read TMDB’s authentication guide", "https://developer.themoviedb.org/docs/authentication-application");
         var done = MakeButton("Back to setup", true);
-        done.Margin = new Thickness(0, 14, 0, 0);
+        done.Margin = new Thickness(0, 14, 24, 20);
         done.HorizontalAlignment = HorizontalAlignment.Right;
         done.IsCancel = true;
         done.Click += delegate { guide.Close(); };
-        Grid.SetRow(done, 1);
+        Grid.SetRow(done, 2);
         frame.Children.Add(done);
         guide.Loaded += delegate { FadeInPage(frame); };
         guide.ShowDialog();
+    }
+
+    private static Style GuideScrollBarStyle()
+    {
+        return (Style)System.Windows.Markup.XamlReader.Parse(@"
+<Style xmlns=""http://schemas.microsoft.com/winfx/2006/xaml/presentation"" TargetType=""ScrollBar"">
+    <Setter Property=""Width"" Value=""12"" />
+    <Setter Property=""Margin"" Value=""2,2,1,2"" />
+    <Setter Property=""Template"">
+        <Setter.Value>
+            <ControlTemplate TargetType=""ScrollBar"">
+                <ControlTemplate.Resources>
+                    <Style TargetType=""RepeatButton"">
+                        <Setter Property=""Focusable"" Value=""False"" />
+                        <Setter Property=""Template"">
+                            <Setter.Value>
+                                <ControlTemplate TargetType=""RepeatButton"">
+                                    <Border Background=""Transparent"" />
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </ControlTemplate.Resources>
+                <Border Background=""#1B292C"" CornerRadius=""6"">
+                    <Track Name=""PART_Track"" Orientation=""Vertical"" IsDirectionReversed=""True"">
+                        <Track.DecreaseRepeatButton>
+                            <RepeatButton Command=""ScrollBar.PageUpCommand"" />
+                        </Track.DecreaseRepeatButton>
+                        <Track.Thumb>
+                            <Thumb MinHeight=""28"">
+                                <Thumb.Template>
+                                    <ControlTemplate TargetType=""Thumb"">
+                                        <Border Name=""Grip"" Margin=""2"" Background=""#9D835F"" CornerRadius=""5"" />
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property=""IsMouseOver"" Value=""True"">
+                                                <Setter TargetName=""Grip"" Property=""Background"" Value=""#EBC282"" />
+                                            </Trigger>
+                                            <Trigger Property=""IsDragging"" Value=""True"">
+                                                <Setter TargetName=""Grip"" Property=""Background"" Value=""#EBC282"" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Thumb.Template>
+                            </Thumb>
+                        </Track.Thumb>
+                        <Track.IncreaseRepeatButton>
+                            <RepeatButton Command=""ScrollBar.PageDownCommand"" />
+                        </Track.IncreaseRepeatButton>
+                    </Track>
+                </Border>
+            </ControlTemplate>
+        </Setter.Value>
+    </Setter>
+</Style>");
     }
 
     private static void AddGuideStep(StackPanel panel, string title, string description, string link, string uri)
@@ -425,7 +504,7 @@ internal sealed class SetupWindow : Window
         progress.Value = value;
     }
 
-    private static readonly DependencyProperty RangeBaseValueProperty = System.Windows.Controls.Primitives.RangeBase.ValueProperty;
+    private static readonly DependencyProperty RangeBaseValueProperty = RangeBase.ValueProperty;
 
     private static CheckBox Option(string label, bool enabled)
     {
