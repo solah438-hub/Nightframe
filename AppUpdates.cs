@@ -13,8 +13,12 @@ public sealed partial class MainWindow
         .GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+')[0]);
     private const string ReleaseRepository = "solah438-hub/Nightframe";
     private const string SetupAsset = "Nightframe-Setup-x64.exe";
+    private static readonly TimeSpan UpdateCheckInterval = TimeSpan.FromHours(24);
     private static readonly HttpClient ReleaseClient = new() { Timeout = TimeSpan.FromSeconds(25) };
     private sealed record NightframeRelease(Version Version, Uri Download, long Size, string Digest);
+    private sealed record SavedUpdateCheck(DateTimeOffset CheckedAt, string? GitHubRelease);
+    private SavedUpdateCheck updateCheckState = new(DateTimeOffset.MinValue, null);
+    private string UpdateCheckFile => Path.Combine(stateDirectory, "update-check.json");
     private NightframeRelease? availableUpdate;
     private bool checkingUpdates, downloadingUpdate;
     private string updateStatus = "Check GitHub for the latest stable release.";
@@ -57,10 +61,33 @@ public sealed partial class MainWindow
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(SettingsButton, settingsName);
     }
 
-    private async Task CheckForUpdatesAsync()
+    private void LoadUpdateCheck()
+    {
+        try
+        {
+            var saved = JsonSerializer.Deserialize<SavedUpdateCheck>(File.ReadAllText(UpdateCheckFile));
+            if (saved is null) return;
+            updateCheckState = saved;
+            if (saved.GitHubRelease is null) return;
+            using var release = JsonDocument.Parse(saved.GitHubRelease);
+            availableUpdate = ReadRelease(release.RootElement, AppVersion);
+            updateStatus = ReleaseStatus();
+            RenderUpdateState();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or KeyNotFoundException) { }
+    }
+
+    private string ReleaseStatus() => availableUpdate is null ? "You’re on the latest version." : SetupManaged
+        ? $"Nightframe {availableUpdate.Version} is available. Setup will reopen Nightframe when the update finishes."
+        : $"Nightframe {availableUpdate.Version} is available. Use the release installer to update this development build.";
+
+    private async Task CheckForUpdatesAsync(bool automatic = false)
     {
         if (checkingUpdates || downloadingUpdate) return;
+        var now = DateTimeOffset.UtcNow;
+        if (automatic && updateCheckState.CheckedAt <= now && now - updateCheckState.CheckedAt < UpdateCheckInterval) return;
         RemoveOldUpdateDownloads();
+        updateCheckState = updateCheckState with { CheckedAt = now };
         checkingUpdates = true;
         updateStatus = "Checking GitHub for updates…";
         RenderUpdateState();
@@ -73,15 +100,16 @@ public sealed partial class MainWindow
             if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
             {
                 availableUpdate = null;
+                updateCheckState = updateCheckState with { GitHubRelease = null };
                 updateStatus = "GitHub has no published stable release.";
                 return;
             }
             response.EnsureSuccessStatusCode();
-            using var release = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync());
+            var payload = await response.Content.ReadAsStringAsync();
+            using var release = JsonDocument.Parse(payload);
             availableUpdate = ReadRelease(release.RootElement, AppVersion);
-            updateStatus = availableUpdate is null ? "You’re on the latest version." : SetupManaged
-                ? $"Nightframe {availableUpdate.Version} is available. Setup will reopen Nightframe when the update finishes."
-                : $"Nightframe {availableUpdate.Version} is available. Use the release installer to update this development build.";
+            updateCheckState = updateCheckState with { GitHubRelease = payload };
+            updateStatus = ReleaseStatus();
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException or KeyNotFoundException or IOException)
         {
@@ -89,7 +117,18 @@ public sealed partial class MainWindow
             updateStatus = ex is InvalidDataException ? "GitHub’s latest release is missing a verifiable Nightframe setup file."
                 : "Couldn’t check GitHub for updates. Try again later.";
         }
-        finally { checkingUpdates = false; RenderUpdateState(); }
+        finally
+        {
+            try
+            {
+                var temporary = UpdateCheckFile + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                await File.WriteAllTextAsync(temporary, JsonSerializer.Serialize(updateCheckState));
+                File.Move(temporary, UpdateCheckFile, true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            checkingUpdates = false;
+            RenderUpdateState();
+        }
     }
 
     private void RemoveOldUpdateDownloads()

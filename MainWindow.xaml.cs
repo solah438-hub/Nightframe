@@ -49,6 +49,7 @@ public sealed partial class MainWindow : Window
         LoadHistory();
         LoadPreferences();
         LoadSettings();
+        LoadUpdateCheck();
         var initialized = false;
         Root.Loaded += async (_, _) =>
         {
@@ -95,7 +96,7 @@ public sealed partial class MainWindow : Window
                 fade.Completed += (_, _) => Splash.Visibility = Visibility.Collapsed;
                 fade.Begin();
                 await browse;
-                _ = CheckForUpdatesAsync();
+                _ = CheckForUpdatesAsync(automatic: true);
             }
         };
         var heroTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(12) };
@@ -107,17 +108,14 @@ public sealed partial class MainWindow : Window
                 MoveHero(1);
         };
         heroTimer.Start();
-        var updateTimer = new DispatcherTimer { Interval = TimeSpan.FromHours(4) };
-        updateTimer.Tick += async (_, _) => await CheckForUpdatesAsync();
-        updateTimer.Start();
-        var cacheTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
-        cacheTimer.Tick += async (_, _) => await RefreshCatalogCacheIfDueAsync();
-        cacheTimer.Start();
+        var maintenanceTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
+        maintenanceTimer.Tick += async (_, _) => await Task.WhenAll(
+            RefreshCatalogCacheIfDueAsync(), CheckForUpdatesAsync(automatic: true));
+        maintenanceTimer.Start();
         Closed += (_, _) =>
         {
             heroTimer.Stop();
-            updateTimer.Stop();
-            cacheTimer.Stop();
+            maintenanceTimer.Stop();
             PersistCurrentPosition();
             player?.Close();
         };
