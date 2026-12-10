@@ -69,9 +69,26 @@
                             <Grid x:Name="ButtonSurface" Background="Transparent">
                                 <VisualStateManager.VisualStateGroups>
                                     <VisualStateGroup x:Name="CommonStates">
+                                        <VisualStateGroup.Transitions>
+                                            <VisualTransition GeneratedDuration="0:0:0.17">
+                                                <VisualTransition.GeneratedEasingFunction>
+                                                    <CubicEase EasingMode="EaseOut"/>
+                                                </VisualTransition.GeneratedEasingFunction>
+                                            </VisualTransition>
+                                        </VisualStateGroup.Transitions>
                                         <VisualState x:Name="Normal"/>
-                                        <VisualState x:Name="PointerOver"/>
-                                        <VisualState x:Name="Pressed"/>
+                                        <VisualState x:Name="PointerOver">
+                                            <Storyboard>
+                                                <DoubleAnimation Storyboard.TargetName="NightframeHoverLayer"
+                                                                 Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0"/>
+                                            </Storyboard>
+                                        </VisualState>
+                                        <VisualState x:Name="Pressed">
+                                            <Storyboard>
+                                                <DoubleAnimation Storyboard.TargetName="NightframePressLayer"
+                                                                 Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0"/>
+                                            </Storyboard>
+                                        </VisualState>
                                         <VisualState x:Name="Disabled">
                                             <VisualState.Setters>
                                                 <Setter Target="ButtonSurface.Opacity" Value=".48"/>

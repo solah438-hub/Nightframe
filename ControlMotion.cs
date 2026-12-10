@@ -4,7 +4,6 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media;
 
 namespace Nightframe;
 
@@ -31,31 +30,17 @@ public sealed class ControlMotion : DependencyObject
         {
             hover = true;
             if (action) Move(control, 1.018f, 145);
-            if (control is Button button) TintButton(button, 1, 0, 170);
         };
         control.PointerExited += (_, _) =>
         {
             hover = false;
             if (action) Move(control, 1, 160);
-            if (control is Button button) TintButton(button, 0, 0, 190);
         };
         if (action)
         {
-            control.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) =>
-            {
-                Move(control, .975f, 95);
-                if (control is Button button) TintButton(button, 0, 1, 105);
-            }), true);
-            control.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) =>
-            {
-                Move(control, hover ? 1.018f : 1, 140);
-                if (control is Button button) TintButton(button, hover ? 1 : 0, 0, 150);
-            }), true);
-            control.PointerCaptureLost += (_, _) =>
-            {
-                Move(control, hover ? 1.018f : 1, 135);
-                if (control is Button button) TintButton(button, hover ? 1 : 0, 0, 150);
-            };
+            control.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => Move(control, .975f, 95)), true);
+            control.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) => Move(control, hover ? 1.018f : 1, 140)), true);
+            control.PointerCaptureLost += (_, _) => Move(control, hover ? 1.018f : 1, 135);
         }
         else
         {
@@ -73,31 +58,6 @@ public sealed class ControlMotion : DependencyObject
             visual.StopAnimation("Scale");
             visual.Scale = Vector3.One;
         };
-    }
-
-    private static void TintButton(Button button, float hover, float pressed, int milliseconds)
-    {
-        if (!button.IsLoaded || VisualTreeHelper.GetChildrenCount(button) == 0 ||
-            VisualTreeHelper.GetChild(button, 0) is not Grid surface) return;
-        var animate = AllowMotion && new Windows.UI.ViewManagement.UISettings().AnimationsEnabled;
-        foreach (var layer in surface.Children.OfType<Border>())
-        {
-            if (layer.Name is not ("NightframeHoverLayer" or "NightframePressLayer")) continue;
-            var opacity = button.IsEnabled ? layer.Name == "NightframeHoverLayer" ? hover : pressed : 0;
-            var visual = ElementCompositionPreview.GetElementVisual(layer);
-            if (!animate)
-            {
-                visual.StopAnimation("Opacity");
-                visual.Opacity = opacity;
-                continue;
-            }
-            var compositor = visual.Compositor;
-            var animation = compositor.CreateScalarKeyFrameAnimation();
-            animation.Duration = TimeSpan.FromMilliseconds(milliseconds);
-            animation.InsertKeyFrame(1, opacity,
-                compositor.CreateCubicBezierEasingFunction(new Vector2(.2f, .55f), new Vector2(.3f, 1)));
-            visual.StartAnimation("Opacity", animation);
-        }
     }
 
     private static void Move(FrameworkElement element, float scale, int milliseconds, float? pulse = null)
