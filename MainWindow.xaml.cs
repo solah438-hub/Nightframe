@@ -100,6 +100,14 @@ public sealed partial class MainWindow : Window
                 await OpenPlayerAsync(args[1] == "--playback-probe" && args.Length > 4 && args[4] == "night"
                     ? Movie.Night : Movie.Bunny);
             }
+            else if (args.Length == 3 && args[1] == "--open-file")
+            {
+                await RefreshCatalogCacheIfDueAsync();
+                Splash.Visibility = Visibility.Collapsed;
+                SelectDestination(PersonalPage);
+                await OpenLocalPathAsync(args[2]);
+                _ = CheckForUpdatesAsync(automatic: true);
+            }
             else
             {
                 await RefreshCatalogCacheIfDueAsync();

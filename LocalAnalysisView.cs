@@ -141,7 +141,11 @@ public sealed partial class MainWindow
             if (attempt.IsCancellationRequested) return;
             var result = await StorageFile.GetFileFromPathAsync(aligned);
             var cues = Subtitles.Parse(await FileIO.ReadTextAsync(result));
-            if (cues.Length == 0) throw new InvalidDataException();
+            if (cues.Length == 0 || cues.Length < Math.Ceiling(subtitleCues.Length * .7))
+            {
+                PlayerStatus.Text = "Alignment discarded too many subtitle cues. The current subtitle is still active.";
+                return;
+            }
             var confirm = new ContentDialog { XamlRoot = Root.XamlRoot, Title = "Use aligned subtitles?",
                 PrimaryButtonText = "Use aligned copy", CloseButtonText = "Keep current subtitles",
                 DefaultButton = ContentDialogButton.Close, Content = new TextBlock {

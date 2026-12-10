@@ -40,12 +40,32 @@ public sealed partial class MainWindow
         {
             var file = await PickFileAsync(VideoExtensions);
             if (file is null) return;
-            var details = await file.GetBasicPropertiesAsync();
-            var media = new PersonalMedia(file.Path, null, Guid.Empty, Length: (long)details.Size, Modified: details.DateModified.UtcTicks);
-            var movie = new Movie(0, file.DisplayName, null, null, null, null, Personal: media);
-            await OpenPlayerAsync(movie, history.FirstOrDefault(entry => entry.Title.PlaybackKey == movie.PlaybackKey && !entry.Watched));
+            await OpenLocalVideoAsync(file);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException)
+        { SetStatus("Nightframe couldn’t open that video file."); }
+    }
+
+    private async Task OpenLocalVideoAsync(StorageFile file)
+    {
+        var details = await file.GetBasicPropertiesAsync();
+        var media = new PersonalMedia(file.Path, null, Guid.Empty, Length: (long)details.Size, Modified: details.DateModified.UtcTicks);
+        var movie = new Movie(0, file.DisplayName, null, null, null, null, Personal: media);
+        await OpenPlayerAsync(movie, history.FirstOrDefault(entry => entry.Title.PlaybackKey == movie.PlaybackKey && !entry.Watched));
+    }
+
+    private async Task OpenLocalPathAsync(string path)
+    {
+        try
+        {
+            if (!Path.IsPathFullyQualified(path) || !VideoExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase))
+            {
+                SetStatus("Choose an absolute path to a supported video file.");
+                return;
+            }
+            await OpenLocalVideoAsync(await StorageFile.GetFileFromPathAsync(path));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or System.Runtime.InteropServices.COMException)
         { SetStatus("Nightframe couldn’t open that video file."); }
     }
 
