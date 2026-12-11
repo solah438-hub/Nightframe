@@ -20,7 +20,7 @@
 
 | Explore collections | Open a title |
 | --- | --- |
-| [![Nightframe’s collection grid with Marvel, DC, Star Wars, and other franchises](docs/readme/collections.jpg)](docs/readme/collections.jpg) | [![Nightframe’s series details for Tantara, with backdrop, poster, synopsis, cast, and trailer button](docs/readme/details.jpg)](docs/readme/details.jpg) |
+| [![Nightframe’s collection grid on the charcoal plaster background](docs/readme/collections.jpg)](docs/readme/collections.jpg) | [![Tantara’s poster and title overlapping the faded banner above the synopsis and episode controls](docs/readme/details.jpg)](docs/readme/details.jpg) |
 | Launch a collection from Search to browse its films in order. | See the artwork and synopsis as the panel opens, then explore trailers, episodes, and related titles. |
 
 ## Features
