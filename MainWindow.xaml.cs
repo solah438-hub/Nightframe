@@ -118,9 +118,12 @@ public sealed partial class MainWindow : Window
                 Storyboard.SetTarget(animation, Splash);
                 Storyboard.SetTargetProperty(animation, "Opacity");
                 var fade = new Storyboard { Children = { animation } };
-                fade.Completed += (_, _) => Splash.Visibility = Visibility.Collapsed;
+                fade.Completed += (_, _) =>
+                {
+                    Splash.Visibility = Visibility.Collapsed;
+                    Root.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => _ = WarmOtherPagesAsync());
+                };
                 fade.Begin();
-                _ = WarmOtherPagesAsync();
                 _ = RefreshCatalogCacheIfDueAsync(warmPages: false);
                 _ = CheckForUpdatesAsync(automatic: true);
             }

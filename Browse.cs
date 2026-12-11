@@ -173,7 +173,7 @@ public sealed partial class MainWindow
                 .DistinctBy(title => title.TitleKey).Take(6).ToArray();
             hero = ShowFeaturedTitleAsync(highlights.FirstOrDefault(), animate: !initial);
         }
-        foreach (var row in rows) AddShelf(Shelves, row.Source.Label, row.Titles, source: row.Source);
+        if (rows.Length > 0) Shelves.Children.Add(CreateCatalogShelves(rows));
         return hero;
     }
 
@@ -270,11 +270,12 @@ public sealed partial class MainWindow
 
     private void SetCatalogLoading(SkeletonLayout? layout, bool animate = true)
     {
+        var wasLoading = CatalogLoading.Visibility == Visibility.Visible;
         SetSkeleton(CatalogLoading, layout, Hero.Height);
         Hero.Visibility = layout is null && destination == Home ? Visibility.Visible : Visibility.Collapsed;
         Shelves.Visibility = layout is null ? Visibility.Visible : Visibility.Collapsed;
         if (layout == SkeletonLayout.Search) AnimateSearchElement(CatalogLoading, 0);
-        if (animate && layout is null && destination.Length > 0) FadeIn(Shelves, .68);
+        if (animate && wasLoading && layout is null && destination.Length > 0) FadeIn(Shelves, .68);
     }
 
     private async void ReloadCacheClicked(object sender, RoutedEventArgs args)
@@ -489,13 +490,19 @@ public sealed partial class MainWindow
     private void AddShelf(StackPanel target, string name, IEnumerable<Movie> titles, bool savedProgress = false, ShelfSource? source = null)
     {
         var all = titles.ToArray();
+        if (CreateShelf(name, all, savedProgress, source) is { } shelf) target.Children.Add(shelf);
+    }
+
+    private UIElement? CreateShelf(string name, Movie[] all, bool savedProgress = false, ShelfSource? source = null,
+        ShelfPosition? position = null)
+    {
         var cards = savedProgress ? all : all.Take(24).ToArray();
         if (cards.Length == 0)
         {
             if (source is not null && OptionalShelves.Any(item => item.Key == source.Key))
-                target.Children.Add(new StackPanel { Spacing = 5, Children =
-                { Heading(name), new TextBlock { Text = "No titles available for this shelf." } } });
-            return;
+                return new StackPanel { Spacing = 5, Children =
+                { Heading(name), new TextBlock { Text = "No titles available for this shelf." } } };
+            return null;
         }
         var row = new ItemsRepeater
         {
@@ -511,6 +518,24 @@ public sealed partial class MainWindow
             VerticalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
             ZoomMode = ZoomMode.Disabled
         };
+        if (position is not null)
+        {
+            rail.ViewChanged += (_, _) =>
+            {
+                if (rail.IsLoaded && rail.ViewportWidth > 0)
+                    position.Offset = rail.HorizontalOffset;
+            };
+            if (position.Offset > 0)
+            {
+                var offset = position.Offset;
+                rail.Loaded += RestoreOffset;
+                void RestoreOffset(object sender, RoutedEventArgs args)
+                {
+                    rail.Loaded -= RestoreOffset;
+                    rail.ChangeView(offset, null, null, true);
+                }
+            }
+        }
         row.ElementPrepared += (_, args) =>
         {
             var title = cards[args.Index];
@@ -541,7 +566,7 @@ public sealed partial class MainWindow
             arrows.Children.Add(arrow);
         }
         bar.Children.Add(arrows);
-        target.Children.Add(new StackPanel { Spacing = 8, Children = { bar, rail } });
+        return new StackPanel { Spacing = 8, Children = { bar, rail } };
     }
 
     private void ScrollPosterRail(ScrollViewer rail, PointerRoutedEventArgs args)
@@ -607,9 +632,8 @@ public sealed partial class MainWindow
         }
     }
 
-    private MenuFlyout HistoryActions(WatchProgress entry)
+    private void AddHistoryActions(MenuFlyout menu, WatchProgress entry)
     {
-        var menu = new MenuFlyout();
         var restart = new MenuFlyoutItem { Text = "Start over", Icon = LucideMotion.Create("RotateCcw") };
         restart.Click += async (_, _) => await OpenPlayerAsync(entry.Title, restart: true);
         var watched = new MenuFlyoutItem { Text = entry.Watched ? "Mark unwatched" : "Mark watched",
@@ -630,7 +654,6 @@ public sealed partial class MainWindow
         menu.Items.Add(restart);
         menu.Items.Add(watched);
         menu.Items.Add(remove);
-        return menu;
     }
 
     private void AddEmptyShelf(string name, string message) =>
@@ -688,15 +711,22 @@ public sealed partial class MainWindow
         }
     }
 
-    private readonly Dictionary<(int Epoch, string Uri), Task<ImageSource>> decodedArtwork = [];
+    private readonly Dictionary<(int Epoch, string Uri), (Task<ImageSource> Image, long Used)> decodedArtwork = [];
+    private long artworkUse;
 
     private Task<ImageSource> LoadArtworkAsync(string uri)
     {
         var key = (NightframeCache.Epoch, uri);
-        if (decodedArtwork.TryGetValue(key, out var existing) && !existing.IsFaulted && !existing.IsCanceled)
-            return existing;
-        if (decodedArtwork.Count >= 96) decodedArtwork.Remove(decodedArtwork.Keys.First());
-        return decodedArtwork[key] = DecodeArtworkAsync(uri);
+        if (decodedArtwork.TryGetValue(key, out var existing) && !existing.Image.IsFaulted && !existing.Image.IsCanceled)
+        {
+            decodedArtwork[key] = (existing.Image, ++artworkUse);
+            return existing.Image;
+        }
+        if (decodedArtwork.Count >= 128)
+            decodedArtwork.Remove(decodedArtwork.MinBy(entry => entry.Value.Used).Key);
+        var job = DecodeArtworkAsync(uri);
+        decodedArtwork[key] = (job, ++artworkUse);
+        return job;
     }
 
     private static async Task<ImageSource> DecodeArtworkAsync(string uri)

@@ -10,6 +10,7 @@ internal static class NightframeCache
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Nightframe", "cache-v1");
     private static readonly string RefreshStamp = Path.Combine(Folder, ".last-refresh");
     private static readonly TimeSpan RefreshInterval = TimeSpan.FromHours(24);
+    private static readonly TimeSpan ArtworkLifetime = TimeSpan.FromDays(30);
     private static readonly object DiskGate = new();
     private static readonly ConcurrentDictionary<(int Epoch, string Name, bool Refresh), Lazy<Task<byte[]>>> Requests = new();
     private static readonly HttpClient ArtworkClient = new() { Timeout = TimeSpan.FromSeconds(16) };
@@ -36,12 +37,20 @@ internal static class NightframeCache
         Task.Run(() => Store(version, PathFor("page:" + key), bytes));
 
     public static Task<byte[]> ArtworkAsync(string uri) =>
-        GetAsync("art:" + uri, TimeSpan.FromDays(30), async () =>
+        GetAsync("art:" + uri, ArtworkLifetime, async () =>
         {
-            await ArtworkSlots.WaitAsync();
-            try { return await ArtworkClient.GetByteArrayAsync(uri); }
+            await ArtworkSlots.WaitAsync().ConfigureAwait(false);
+            try { return await ArtworkClient.GetByteArrayAsync(uri).ConfigureAwait(false); }
             finally { ArtworkSlots.Release(); }
         }, CancellationToken.None);
+
+    public static async Task PreloadArtworkAsync(string uri, CancellationToken cancellation)
+    {
+        cancellation.ThrowIfCancellationRequested();
+        var file = new FileInfo(PathFor("art:" + uri));
+        if (file.Exists && file.Length > 0 && DateTime.UtcNow - file.LastWriteTimeUtc <= ArtworkLifetime) return;
+        await ArtworkAsync(uri).WaitAsync(cancellation).ConfigureAwait(false);
+    }
 
     private static Task<byte[]> GetAsync(string key, TimeSpan lifetime, Func<Task<byte[]>> fetch,
         CancellationToken cancellation, bool refresh = false)
@@ -63,7 +72,7 @@ internal static class NightframeCache
             {
                 try
                 {
-                    cached = await File.ReadAllBytesAsync(path);
+                    cached = await File.ReadAllBytesAsync(path).ConfigureAwait(false);
                     if (id.Epoch == Epoch && cached.Length > 0 &&
                         DateTime.UtcNow - File.GetLastWriteTimeUtc(path) <= lifetime) return cached;
                 }
@@ -71,14 +80,14 @@ internal static class NightframeCache
                 catch (UnauthorizedAccessException) { }
             }
             byte[] bytes;
-            try { bytes = await fetch(); }
+            try { bytes = await fetch().ConfigureAwait(false); }
             catch (HttpRequestException ex) when (id.Epoch == Epoch && cached is { Length: > 0 } &&
                 (ex.StatusCode is null or System.Net.HttpStatusCode.TooManyRequests || (int?)ex.StatusCode >= 500))
             { return cached; }
             catch (TaskCanceledException) when (id.Epoch == Epoch && cached is { Length: > 0 })
             { return cached; }
             if (bytes.Length is > 0 and <= 10_000_000)
-                await Task.Run(() => Store(id.Epoch, path, bytes));
+                await Task.Run(() => Store(id.Epoch, path, bytes)).ConfigureAwait(false);
             return bytes;
         }
         finally { Requests.TryRemove(id, out _); }

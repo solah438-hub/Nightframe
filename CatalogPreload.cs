@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.UI.Dispatching;
 
 namespace Nightframe;
 
@@ -11,6 +12,7 @@ public sealed partial class MainWindow
     private readonly Dictionary<(int Epoch, string Key), CatalogPage> savedCatalogPages = [];
     private readonly Dictionary<(int Epoch, string Key, bool Refresh), Task<CatalogLoad>> catalogLoads = [];
     private readonly CancellationTokenSource catalogLifetime = new();
+    private readonly SemaphoreSlim artworkPreloadSlots = new(2);
 
     private string CatalogPageKey(string label) => "shelves/v1/" + label + "/" +
         (label is "Films" or "Series" ? string.Join(",", settings.HiddenShelves.Order()) : "");
@@ -23,9 +25,10 @@ public sealed partial class MainWindow
         try
         {
             var bytes = await NightframeCache.ReadPageAsync(key, token);
+            var snapshot = bytes is null ? null : await Task.Run(() => JsonSerializer.Deserialize<CatalogPage>(bytes), token);
             if (epoch != NightframeCache.Epoch) return null;
             if (savedCatalogPages.TryGetValue((epoch, key), out page)) return page;
-            if (bytes is not null && JsonSerializer.Deserialize<CatalogPage>(bytes) is { } snapshot)
+            if (snapshot is not null)
                 return savedCatalogPages[(epoch, key)] = snapshot;
         }
         catch (JsonException) { }
@@ -72,7 +75,8 @@ public sealed partial class MainWindow
                     if (loadedPages.TryGetValue(label, out var onscreen) && onscreen.RefreshedAt < page.RefreshedAt &&
                         key == CatalogPageKey(label))
                         loadedPages.Remove(label);
-                    await NightframeCache.SavePageAsync(key, JsonSerializer.SerializeToUtf8Bytes(page), epoch);
+                    var bytes = await Task.Run(() => JsonSerializer.SerializeToUtf8Bytes(page), token);
+                    await NightframeCache.SavePageAsync(key, bytes, epoch);
                 }
                 return new CatalogLoad(page, error);
             }
@@ -96,16 +100,63 @@ public sealed partial class MainWindow
             if (page is null || !IsFresh(page))
                 page = (await FetchCatalogPageAsync(label, key, epoch, refresh: false)).Page ?? page;
             if (!includeArtwork || page is null || epoch != NightframeCache.Epoch || token.IsCancellationRequested) return;
-            var posters = page.Shelves.SelectMany(shelf => shelf.Titles.Take(4)).Select(title => title.PosterUri)
-                .OfType<string>().Distinct().Take(8);
-            foreach (var poster in posters)
-            {
-                if (epoch != NightframeCache.Epoch || token.IsCancellationRequested) return;
-                try { await NightframeCache.ArtworkAsync(poster).WaitAsync(token); }
-                catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException) { }
-            }
+            await WarmCatalogArtworkAsync(page, epoch, token);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+    }
+
+    private async Task WarmCatalogArtworkAsync(CatalogPage page, int epoch, CancellationToken token)
+    {
+        var dispatcher = Root.DispatcherQueue;
+        var columns = Math.Clamp((int)Math.Ceiling(Root.ActualWidth / 165) + 1, 6, 14);
+        var shelves = page.Shelves.Where(shelf => shelf.Titles.Length > 0).ToArray();
+        var firstScreen = shelves.Take(2).SelectMany(shelf => shelf.Titles.Take(columns)).ToArray();
+        var decoded = firstScreen.Select(title => title.PosterUri)
+            .Concat(firstScreen.Take(3).Select(title => title.BackdropUri))
+            .OfType<string>().Distinct().ToArray();
+        foreach (var uri in decoded)
+        {
+            if (epoch != NightframeCache.Epoch) return;
+            await WarmOneArtworkAsync(() => DecodePreloadedArtworkAsync(dispatcher, uri, epoch, token), token)
+                .ConfigureAwait(false);
+        }
+
+        var remaining = shelves.SelectMany(shelf => shelf.Titles.Take(24))
+            .SelectMany(title => new[] { title.PosterUri, title.BackdropUri })
+            .OfType<string>().Distinct().Except(decoded).ToArray();
+        await Task.Run(async () =>
+        {
+            foreach (var uri in remaining)
+            {
+                if (epoch != NightframeCache.Epoch || token.IsCancellationRequested) return;
+                await WarmOneArtworkAsync(() => NightframeCache.PreloadArtworkAsync(uri, token), token).ConfigureAwait(false);
+            }
+        }, token);
+    }
+
+    private async Task WarmOneArtworkAsync(Func<Task> load, CancellationToken token)
+    {
+        await artworkPreloadSlots.WaitAsync(token).ConfigureAwait(false);
+        try { await load().ConfigureAwait(false); }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or UnauthorizedAccessException or
+            OperationCanceledException or System.Runtime.InteropServices.COMException) { }
+        finally { artworkPreloadSlots.Release(); }
+    }
+
+    private Task DecodePreloadedArtworkAsync(DispatcherQueue dispatcher, string uri, int epoch, CancellationToken token)
+    {
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (!dispatcher.TryEnqueue(DispatcherQueuePriority.Low, async () =>
+        {
+            if (epoch != NightframeCache.Epoch || token.IsCancellationRequested)
+            {
+                done.TrySetResult();
+                return;
+            }
+            try { await LoadArtworkAsync(uri); done.TrySetResult(); }
+            catch (Exception ex) { done.TrySetException(ex); }
+        })) return Task.CompletedTask;
+        return done.Task.WaitAsync(token);
     }
 
     private Task WarmOtherPagesAsync() => Task.WhenAll(

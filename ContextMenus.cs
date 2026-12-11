@@ -51,25 +51,25 @@ public sealed partial class MainWindow
 
     private MenuFlyout TitleContextMenu(Movie title, WatchProgress? progress)
     {
-        var menu = progress is null ? new MenuFlyout() : HistoryActions(progress);
-        if (progress is not null) menu.Items.Insert(0, new MenuFlyoutSeparator());
-        var save = ContextItem("Add to My List", "Plus", () => ToggleWatchlist(title));
+        var menu = new MenuFlyout();
         menu.Opening += (_, _) =>
         {
+            menu.Items.Clear();
+            menu.Items.Add(ContextItem("View details", "Info", async () => await ShowMovieAsync(title, progress)));
+            if (!title.IsSeries || progress is not null)
+                menu.Items.Add(ContextItem(progress is null ? "Play film" : "Resume", "Play",
+                    async () => await OpenPlayerAsync(progress?.Title ?? title, progress)));
             var saved = watchlist.Any(entry => entry.TitleKey == title.TitleKey);
-            save.Text = saved ? "Remove from My List" : "Add to My List";
-            save.Icon = LucideMotion.Create(saved ? "X" : "Plus");
+            menu.Items.Add(ContextItem(saved ? "Remove from My List" : "Add to My List",
+                saved ? "X" : "Plus", () => ToggleWatchlist(title)));
+            menu.Items.Add(ContextItem("Copy title", "Copy", () => CopyText(title.Title)));
+            if (progress is not null)
+            {
+                menu.Items.Add(new MenuFlyoutSeparator());
+                AddHistoryActions(menu, progress);
+            }
+            if (DetailOverlay.Visibility != Visibility.Visible) AddRefreshPage(menu);
         };
-        menu.Items.Insert(0, ContextItem("Copy title", "Copy", () => CopyText(title.Title)));
-        menu.Items.Insert(0, save);
-        if (!title.IsSeries || progress is not null)
-            menu.Items.Insert(0, ContextItem(progress is null ? "Play film" : "Resume", "Play",
-                async () => await OpenPlayerAsync(progress?.Title ?? title, progress)));
-        menu.Items.Insert(0, ContextItem("View details", "Info", async () => await ShowMovieAsync(title, progress)));
-        var refresh = ContextItem("Refresh Page", "RefreshCw", async () => await RefreshCurrentPageAsync());
-        menu.Opening += (_, _) => refresh.Visibility = refreshPage is null || DetailOverlay.Visibility == Visibility.Visible
-            ? Visibility.Collapsed : Visibility.Visible;
-        menu.Items.Add(refresh);
         return menu;
     }
 

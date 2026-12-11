@@ -92,7 +92,7 @@ internal sealed class Catalog
     }
 
     public async Task<Movie[]> TitlesAsync(string path, string? mediaType, CancellationToken cancellation, bool refresh = false) =>
-        (await GetAsync<Page>(path, cancellation, refresh)).Results
+        (await GetAsync<Page>(path, cancellation, refresh).ConfigureAwait(false)).Results
             .Where(item => mediaType is not null || item.MediaType is "movie" or "tv")
             .Select(item => Normalize(item, mediaType ?? item.MediaType!)).ToArray();
 
@@ -168,14 +168,14 @@ internal sealed class Catalog
         var bytes = await NightframeCache.MetadataAsync(path, async () =>
         {
             using var request = TmdbConnection.CreateRequest(path, credential);
-            using var response = await Client.SendAsync(request);
+            using var response = await Client.SendAsync(request).ConfigureAwait(false);
             if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
                 throw new InvalidOperationException("TMDB rejected the saved credential. Check the API key or read access token in Settings.");
             response.EnsureSuccessStatusCode();
-            var payload = await response.Content.ReadAsByteArrayAsync();
+            var payload = await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
             using var document = JsonDocument.Parse(payload);
             return payload;
-        }, cancellation, refresh);
+        }, cancellation, refresh).ConfigureAwait(false);
         return JsonSerializer.Deserialize<T>(bytes, Json)
             ?? throw new InvalidOperationException("TMDB returned an empty response.");
     }

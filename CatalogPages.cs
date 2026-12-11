@@ -14,6 +14,31 @@ public sealed partial class MainWindow
     }
     private readonly Dictionary<string, LoadedPage> loadedPages = [];
 
+    private sealed class ShelfPosition
+    {
+        public double Offset { get; set; }
+    }
+
+    private ItemsRepeater CreateCatalogShelves(CatalogShelf[] shelves)
+    {
+        var rows = shelves.Where(shelf => shelf.Titles.Length > 0 ||
+            OptionalShelves.Any(optional => optional.Key == shelf.Source.Key)).ToArray();
+        var positions = rows.Select(_ => new ShelfPosition()).ToArray();
+        var repeater = new ItemsRepeater
+        {
+            ItemsSource = rows, ItemTemplate = (DataTemplate)Root.Resources["ShelfCardTemplate"],
+            Layout = new StackLayout { Spacing = 28 }, VerticalCacheLength = .5
+        };
+        repeater.ElementPrepared += (_, args) =>
+        {
+            var row = rows[args.Index];
+            ((ContentControl)args.Element).Content = CreateShelf(row.Source.Label, row.Titles,
+                source: row.Source, position: positions[args.Index]);
+        };
+        repeater.ElementClearing += (_, args) => ((ContentControl)args.Element).Content = null;
+        return repeater;
+    }
+
     private static readonly (string Key, string Label)[] OptionalShelves =
     [
         ("masterpieces", "Top Rated Masterpieces"), ("action", "Action & Adrenaline"),
