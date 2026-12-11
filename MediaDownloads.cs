@@ -1,17 +1,23 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Globalization;
 
 namespace Nightframe;
 
 internal static class MediaDownloads
 {
-    internal sealed record Source(string? Title, string? Description, double? Duration, Format[]? Formats);
+    internal sealed record Source(string? Title, string? Description, double? Duration, Format[]? Formats,
+        string? Thumbnail = null, [property: JsonPropertyName("webpage_url")] string? WebpageUrl = null,
+        string? Url = null, Source?[]? Entries = null);
     internal sealed record Format(
         [property: JsonPropertyName("format_id")] string Id,
         string? Ext, string? Vcodec, string? Acodec, int? Width, int? Height, double? Fps,
         double? Filesize, [property: JsonPropertyName("filesize_approx")] double? EstimatedSize,
         [property: JsonPropertyName("has_drm")] bool? Protected);
     internal sealed record Quality(string Selector, string Container, string Label);
+    internal sealed record Transfer(double? Percent, string Status);
+    internal sealed record Artwork(byte[]? Poster, byte[]? Backdrop);
+    internal sealed record PlaylistEntry(Uri Link, string Title, int Position);
     internal sealed record Entry(Movie Movie, string SourceUrl);
     private static readonly JsonSerializerOptions ExtractorJson = new(JsonSerializerDefaults.Web);
 
@@ -25,12 +31,40 @@ internal static class MediaDownloads
 
     internal static async Task<Source> InspectAsync(string tool, Uri url, CancellationToken ct)
     {
-        var result = await MediaTools.RunAsync(tool,
-            ["--ignore-config", "--encoding", "utf-8", "--no-playlist", "--no-warnings", "--socket-timeout", "15",
-             "--skip-download", "--dump-single-json", "--", url.AbsoluteUri], ct);
-        var source = JsonSerializer.Deserialize<Source>(result.Output, ExtractorJson);
-        return source is { Formats.Length: > 0 } ? source :
+        var source = await InspectLinkAsync(tool, url, playlist: false, ct);
+        return source.Formats is { Length: > 0 } ? source :
             throw new InvalidDataException("That link did not return a single downloadable video.");
+    }
+
+    internal static async Task<Source> InspectLinkAsync(string tool, Uri url, bool playlist, CancellationToken ct)
+    {
+        var result = await MediaTools.RunAsync(tool,
+            ["--ignore-config", "--encoding", "utf-8", "--flat-playlist",
+             playlist ? "--yes-playlist" : "--no-playlist", "--no-warnings", "--socket-timeout", "15",
+             "--skip-download", "--dump-single-json", "--", url.AbsoluteUri], ct);
+        return JsonSerializer.Deserialize<Source>(result.Output, ExtractorJson)
+            ?? throw new InvalidDataException("The source did not return media information.");
+    }
+
+    internal static PlaylistEntry[] PlaylistItems(Source source) => (source.Entries ?? [])
+        .OfType<Source>()
+        .Select((item, index) => (Link: WebLink(item.WebpageUrl) ?? WebLink(item.Url), item.Title, Position: index))
+        .Where(item => item.Link is not null)
+        .Select(item => new PlaylistEntry(item.Link!, string.IsNullOrWhiteSpace(item.Title) ? "Untitled video" : item.Title, item.Position))
+        .ToArray();
+
+    internal static Uri? WebLink(string? url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var parsed) && parsed.Scheme is "https" or "http" &&
+        parsed.UserInfo.Length == 0 ? parsed : null;
+
+    internal static int Minutes(Source source) => source.Duration is double seconds && double.IsFinite(seconds)
+        ? (int)Math.Clamp(Math.Round(seconds / 60), 0, int.MaxValue) : 0;
+
+    internal static Quality? ChooseQuality(Source source, bool canMerge, int? maxHeight)
+    {
+        if (maxHeight is not int limit) return Qualities(source, canMerge).FirstOrDefault();
+        var available = source.Formats?.Where(format => format.Height is null || format.Height <= limit).ToArray();
+        return Qualities(source with { Formats = available }, canMerge).FirstOrDefault();
     }
 
     internal static Quality[] Qualities(Source source, bool canMerge)
@@ -67,7 +101,8 @@ internal static class MediaDownloads
 
     internal static async Task<Entry> SaveAsync(string tool, string? ffmpeg, string folder, string index,
         Uri link, Quality quality, string title, string? description, string? year, int runtime,
-        string? artwork, CancellationToken ct)
+        string? artwork, CancellationToken ct, bool sourceArtwork = false, IProgress<Transfer>? progress = null,
+        Artwork? matchedArtwork = null)
     {
         ct.ThrowIfCancellationRequested();
         var id = Guid.NewGuid().ToString("N");
@@ -80,13 +115,28 @@ internal static class MediaDownloads
         try
         {
             var arguments = new List<string> { "--ignore-config", "--encoding", "utf-8", "--no-playlist", "--no-warnings",
-                "--socket-timeout", "20", "--no-progress", "--format", quality.Selector,
-                "--paths", stage, "--output", "video.%(ext)s", "--print", "after_move:filepath" };
+                "--socket-timeout", "20", "--progress", "--newline", "--progress-delta", "0.5",
+                "--progress-template", "download:NF_PROGRESS:%(progress._percent_str)s",
+                "--progress-template", "postprocess:NF_PROCESS:%(progress.status)s", "--format", quality.Selector,
+                "--paths", stage, "--output", "video.%(ext)s", "--print", "after_move:NF_FILE:%(filepath)s" };
+            if (sourceArtwork && artwork is null && matchedArtwork?.Poster is null) arguments.Add("--write-thumbnail");
             if (ffmpeg is not null)
                 arguments.AddRange(["--ffmpeg-location", ffmpeg, "--merge-output-format", quality.Container]);
             arguments.AddRange(["--", link.AbsoluteUri]);
-            var result = await MediaTools.RunAsync(tool, arguments, ct);
-            var path = result.Output.Trim();
+            var result = await MediaTools.RunAsync(tool, arguments, ct, onLine: line =>
+            {
+                if (line.StartsWith("NF_PROGRESS:", StringComparison.Ordinal))
+                {
+                    var raw = line["NF_PROGRESS:".Length..].Trim().TrimEnd('%');
+                    var percent = double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) && double.IsFinite(value)
+                        ? (double?)Math.Clamp(value, 0, 100) : null;
+                    progress?.Report(new Transfer(percent, "Downloading"));
+                }
+                else if (line.StartsWith("NF_PROCESS:", StringComparison.Ordinal))
+                    progress?.Report(new Transfer(null, "Finishing file"));
+            });
+            var path = result.Output.Split('\n').LastOrDefault(line => line.StartsWith("NF_FILE:", StringComparison.Ordinal))
+                ?["NF_FILE:".Length..].Trim() ?? "";
             if (!Path.IsPathFullyQualified(path))
                 throw new InvalidDataException("The downloader did not report a finished file.");
             var file = new FileInfo(Path.GetFullPath(path));
@@ -96,15 +146,33 @@ internal static class MediaDownloads
                 throw new InvalidDataException("The downloader did not produce the selected video file.");
 
             string? artworkName = null;
+            string? backdropName = null;
             if (artwork is not null)
             {
                 artworkName = "artwork" + Path.GetExtension(artwork);
                 File.Copy(artwork, Path.Combine(stage, artworkName));
             }
+            else if (matchedArtwork?.Poster is { Length: > 0 } poster)
+            {
+                artworkName = "tmdb-poster.jpg";
+                await File.WriteAllBytesAsync(Path.Combine(stage, artworkName), poster, ct);
+            }
+            else if (sourceArtwork)
+            {
+                var thumbnail = Directory.EnumerateFiles(stage, "video.*").FirstOrDefault(path =>
+                    Path.GetExtension(path).ToLowerInvariant() is ".jpg" or ".jpeg" or ".png" or ".webp");
+                if (thumbnail is not null) artworkName = Path.GetFileName(thumbnail);
+            }
+            if (matchedArtwork?.Backdrop is { Length: > 0 } backdrop)
+            {
+                backdropName = "tmdb-backdrop.jpg";
+                await File.WriteAllBytesAsync(Path.Combine(stage, backdropName), backdrop, ct);
+            }
             ct.ThrowIfCancellationRequested();
             var movie = new Movie(0, title, description, null, null, year, runtime, Personal: new PersonalMedia(
                 Path.Combine(destination, file.Name), null, Guid.Empty, Length: file.Length,
-                Modified: file.LastWriteTimeUtc.Ticks, Artwork: artworkName is null ? null : Path.Combine(destination, artworkName)));
+                Modified: file.LastWriteTimeUtc.Ticks, Artwork: artworkName is null ? null : Path.Combine(destination, artworkName),
+                BackgroundArtwork: backdropName is null ? null : Path.Combine(destination, backdropName)));
             var entry = new Entry(movie, link.AbsoluteUri);
             Directory.CreateDirectory(index);
             await File.WriteAllTextAsync(manifest + ".tmp", JsonSerializer.Serialize(entry), ct);

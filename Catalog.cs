@@ -31,7 +31,7 @@ internal sealed record Movie(
         SeasonNumber = season, EpisodeNumber = episode.Number, EpisodeTitle = episode.Name
     };
     public string? PosterUri => Personal?.Artwork ?? ImageUrl(Poster, "w342");
-    public string? BackdropUri => ImageUrl(Backdrop, "w1280");
+    public string? BackdropUri => Personal?.BackgroundArtwork ?? ImageUrl(Backdrop, "w1280");
     internal static string? ImageUrl(string? path, string size) =>
         path is { Length: > 1 } && path.StartsWith('/') ? $"https://image.tmdb.org/t/p/{size}{path}" : null;
 

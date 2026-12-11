@@ -62,10 +62,10 @@ To check for an update before the next automatic check, go to **Settings → Nig
 
 ## Personal media setup
 
-- **Jellyfin** · Go to **Settings → Personal media**, enter your server’s base URL, and sign in. Browse from the **Personal media** tab. For trickplay and media segments, generate those on your server.
+- **Jellyfin** · Go to **Settings → Personal media**, enter your server’s base URL, and sign in. A **Jellyfin** tab then appears inside **Personal media**. For trickplay and media segments, generate those on your server.
 - **Local files** · Select **Open video file** from **Personal media**. Playback uses the codecs available on Windows. Local scrub previews are built in.
 - **Media tools** · Under **Settings → Personal media**, choose **Install or update all** or manage yt-dlp, FFmpeg with ffprobe, and ffsubsync individually. Nightframe installs tools per user, adds their folders to your user PATH, and checks for updates independently of app releases. Existing executable overrides take precedence.
-- **Downloads** · Open **Personal media → Download from link**, choose a default folder on first use, and paste a downloadable video link. Select a quality and edit the title, description, year, or artwork. Finished videos appear in the **Downloads** shelf. FFmpeg combines separate video and audio tracks where available.
+- **Downloads** · Open **Personal media → Download from link**, choose a default folder on first use, and paste a video or playlist link from a supported source. Select individual playlist entries or edit the details for a single video. The editor closes after you queue the download. Follow progress, cancel, or retry in **Personal media** while browsing elsewhere in Nightframe. Finished items appear in **Downloads** with the source thumbnail when available. For a single video, choose your own image or use **Match with TMDB** to preview and confirm a poster and backdrop.
 - **Subtitle alignment and analysis** · Install [ffsubsync](https://ffsubsync.readthedocs.io/en/latest/installation.html) and [FFmpeg with ffprobe](https://ffmpeg.org/download.html#build-windows). Use tools already on PATH or select their executables under **Settings → Personal media**. Intro and credits analysis uses FFmpeg and reads named chapters when ffprobe is available.
 
 ## Build from source

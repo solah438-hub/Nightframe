@@ -89,7 +89,7 @@ public sealed partial class MainWindow
         catch (Exception ex) when (ex is HttpRequestException or JsonException or IOException or OperationCanceledException) { }
     }
 
-    private async Task OpenPersonalPageAsync(CancellationToken ct, bool refresh)
+    private Task OpenPersonalPageAsync(CancellationToken ct, bool refresh)
     {
         var open = new Button();
         LucideMotion.SetButton(open, "Folder", "Open video file");
@@ -97,6 +97,8 @@ public sealed partial class MainWindow
         var configure = new Button();
         var download = new Button();
         LucideMotion.SetButton(download, "Download", "Download from link");
+        var local = new StackPanel { Spacing = 16 };
+        var queue = new StackPanel { Spacing = 8 };
         var downloads = new StackPanel { Spacing = 12 };
         void RenderDownloads()
         {
@@ -104,29 +106,39 @@ public sealed partial class MainWindow
             downloads.Children.Clear();
             AddShelf(downloads, "Downloads", MediaDownloads.Library(DownloadIndex).Select(entry => entry.Movie), savedProgress: true);
         }
-        download.Click += async (_, _) => await ShowDownloadDialogAsync(RenderDownloads);
+        download.Click += async (_, _) => await ShowDownloadDialogAsync();
         LucideMotion.SetButton(configure, "Settings", "Media settings");
         configure.Click += (_, _) => { SettingsClicked(SettingsButton, new RoutedEventArgs()); SettingsCategories.SelectedIndex = SettingsCategories.Items.Count - 1; };
         Shelves.Children.Add(Heading(PersonalPage));
-        Shelves.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { open, download, configure } });
-        Shelves.Children.Add(downloads);
+        local.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { open, download, configure } });
+        local.Children.Add(queue);
+        local.Children.Add(downloads);
+        AttachDownloadQueue(queue, ct);
+        redrawFinishedDownloads = RenderDownloads;
         RenderDownloads();
-        AddShelf(Shelves, "Recent personal media", history.Where(entry => entry.Title.Personal is not null).Select(entry => entry.Title), savedProgress: true);
+        AddShelf(local, "Recent personal media", history.Where(entry => entry.Title.Personal?.File is not null)
+            .Select(entry => entry.Title), savedProgress: true);
         if (Jellyfin() is not { } server)
         {
-            Shelves.Children.Add(new TextBlock { Text = "Connect Jellyfin in Media settings to browse a server library." });
-            return;
+            Shelves.Children.Add(local);
+            return Task.CompletedTask;
         }
-        Shelves.Children.Add(Heading("Jellyfin library"));
+        var localTab = new SelectorBarItem { Text = "Local library" };
+        var jellyfinTab = new SelectorBarItem { Text = "Jellyfin" };
+        var tabs = new SelectorBar { Items = { localTab, jellyfinTab }, SelectedItem = localTab };
+        var jellyfinPanel = new StackPanel { Spacing = 14, Visibility = Visibility.Collapsed };
+        Shelves.Children.Add(tabs);
+        Shelves.Children.Add(new Grid { Children = { local, jellyfinPanel } });
+        jellyfinPanel.Children.Add(Heading("Jellyfin library"));
         var queryBox = new TextBox { PlaceholderText = "Search the server library", Width = 275 };
         var search = new Button { Content = "Search server" };
         var more = new Button { Content = "Load more", Visibility = Visibility.Collapsed };
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap };
         var tiles = new VariableSizedWrapGrid { Orientation = Orientation.Horizontal, ItemWidth = 165, ItemHeight = 264 };
-        Shelves.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { queryBox, search } });
-        Shelves.Children.Add(status);
-        Shelves.Children.Add(tiles);
-        Shelves.Children.Add(more);
+        jellyfinPanel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { queryBox, search } });
+        jellyfinPanel.Children.Add(status);
+        jellyfinPanel.Children.Add(tiles);
+        jellyfinPanel.Children.Add(more);
         var offset = 0;
         var busy = false;
         var query = "";
@@ -168,7 +180,19 @@ public sealed partial class MainWindow
         search.Click += async (_, _) => await LoadAsync(true);
         queryBox.KeyDown += async (_, args) => { if (args.Key == Windows.System.VirtualKey.Enter) await LoadAsync(true); };
         more.Click += async (_, _) => await LoadAsync(false);
-        await LoadAsync(true);
+        var opened = false;
+        tabs.SelectionChanged += async (_, _) =>
+        {
+            var showServer = tabs.SelectedItem == jellyfinTab;
+            local.Visibility = showServer ? Visibility.Collapsed : Visibility.Visible;
+            jellyfinPanel.Visibility = showServer ? Visibility.Visible : Visibility.Collapsed;
+            if (showServer && !opened)
+            {
+                opened = true;
+                await LoadAsync(true);
+            }
+        };
+        return Task.CompletedTask;
     }
 
     private void AddPersonalMediaSettings()

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -19,7 +20,7 @@ internal static class MediaTools
     }
 
     internal static async Task<(string Output, string Log)> RunAsync(string executable, IEnumerable<string> arguments,
-        CancellationToken ct, IReadOnlyDictionary<string, string>? environment = null)
+        CancellationToken ct, IReadOnlyDictionary<string, string>? environment = null, Action<string>? onLine = null)
     {
         var info = new ProcessStartInfo(executable)
         {
@@ -30,8 +31,8 @@ internal static class MediaTools
         if (environment is not null)
             foreach (var (name, value) in environment) info.Environment[name] = value;
         using var process = Process.Start(info) ?? throw new IOException("The media tool could not be started.");
-        var output = process.StandardOutput.ReadToEndAsync(ct);
-        var log = process.StandardError.ReadToEndAsync(ct);
+        var output = ReadAsync(process.StandardOutput);
+        var log = ReadAsync(process.StandardError);
         try
         {
             await process.WaitForExitAsync(ct);
@@ -39,6 +40,7 @@ internal static class MediaTools
             if (process.ExitCode != 0) throw new IOException("The media tool could not process the selected video.");
             return result;
         }
+
         finally
         {
             if (!process.HasExited)
@@ -51,6 +53,18 @@ internal static class MediaTools
                 catch (InvalidOperationException) { }
                 catch (System.ComponentModel.Win32Exception) { }
             }
+        }
+
+        async Task<string> ReadAsync(StreamReader reader)
+        {
+            if (onLine is null) return await reader.ReadToEndAsync(ct);
+            var result = new StringBuilder();
+            while (await reader.ReadLineAsync(ct) is { } line)
+            {
+                onLine(line);
+                result.AppendLine(line);
+            }
+            return result.ToString();
         }
     }
 

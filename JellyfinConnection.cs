@@ -5,7 +5,7 @@ using System.Text.Json.Serialization;
 namespace Nightframe;
 
 internal sealed record PersonalMedia(string? File, string? Server, Guid Item, string? Source = null,
-    long Length = 0, long Modified = 0, string? Artwork = null)
+    long Length = 0, long Modified = 0, string? Artwork = null, string? BackgroundArtwork = null)
 {
     internal string Key => File is not null ? "file:" + File.ToUpperInvariant() : $"jellyfin:{Server}:{Item:N}";
     internal string Identity => $"{Key}:{Length}:{Modified}:{Source}";
