@@ -11,7 +11,7 @@ internal static class NightframeCache
     private static readonly string RefreshStamp = Path.Combine(Folder, ".last-refresh");
     private static readonly TimeSpan RefreshInterval = TimeSpan.FromHours(24);
     private static readonly object DiskGate = new();
-    private static readonly ConcurrentDictionary<(int Epoch, string Name), Lazy<Task<byte[]>>> Requests = new();
+    private static readonly ConcurrentDictionary<(int Epoch, string Name, bool Refresh), Lazy<Task<byte[]>>> Requests = new();
     private static readonly HttpClient ArtworkClient = new() { Timeout = TimeSpan.FromSeconds(16) };
     private static readonly SemaphoreSlim ArtworkSlots = new(6);
     private static int epoch;
@@ -19,8 +19,8 @@ internal static class NightframeCache
 
     public static int Epoch => Volatile.Read(ref epoch);
 
-    public static Task<byte[]> MetadataAsync(string path, Func<Task<byte[]>> fetch, CancellationToken cancellation) =>
-        GetAsync("data:" + path, TimeSpan.FromHours(path.StartsWith("search/", StringComparison.Ordinal) ? 6 : 12), fetch, cancellation);
+    public static Task<byte[]> MetadataAsync(string path, Func<Task<byte[]>> fetch, CancellationToken cancellation, bool refresh = false) =>
+        GetAsync("data:" + path, TimeSpan.FromHours(path.StartsWith("search/", StringComparison.Ordinal) ? 6 : 12), fetch, cancellation, refresh);
 
     private static string PathFor(string key) =>
         Path.Combine(Folder, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key))) + ".cache");
@@ -44,22 +44,22 @@ internal static class NightframeCache
         }, CancellationToken.None);
 
     private static Task<byte[]> GetAsync(string key, TimeSpan lifetime, Func<Task<byte[]>> fetch,
-        CancellationToken cancellation)
+        CancellationToken cancellation, bool refresh = false)
     {
         cancellation.ThrowIfCancellationRequested();
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
-        var id = (Epoch, hash);
+        var id = (Epoch, hash, refresh);
         var job = Requests.GetOrAdd(id, item => new Lazy<Task<byte[]>>(() => ReadOrFetchAsync(item, lifetime, fetch)));
         return job.Value.WaitAsync(cancellation);
     }
 
-    private static async Task<byte[]> ReadOrFetchAsync((int Epoch, string Name) id, TimeSpan lifetime, Func<Task<byte[]>> fetch)
+    private static async Task<byte[]> ReadOrFetchAsync((int Epoch, string Name, bool Refresh) id, TimeSpan lifetime, Func<Task<byte[]>> fetch)
     {
         var path = Path.Combine(Folder, id.Name + ".cache");
         try
         {
             byte[]? cached = null;
-            if (id.Epoch == Epoch && File.Exists(path))
+            if (!id.Refresh && id.Epoch == Epoch && File.Exists(path))
             {
                 try
                 {

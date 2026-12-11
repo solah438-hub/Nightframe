@@ -51,12 +51,17 @@ public sealed partial class MainWindow
             menu.Items.Insert(0, ContextItem(progress is null ? "Play film" : "Resume", "Play",
                 async () => await OpenPlayerAsync(progress?.Title ?? title, progress)));
         menu.Items.Insert(0, ContextItem("View details", "Info", async () => await ShowMovieAsync(title, progress)));
+        var refresh = ContextItem("Refresh Page", "RefreshCw", async () => await RefreshCurrentPageAsync());
+        menu.Opening += (_, _) => refresh.Visibility = refreshPage is null || DetailOverlay.Visibility == Visibility.Visible
+            ? Visibility.Collapsed : Visibility.Visible;
+        menu.Items.Add(refresh);
         return menu;
     }
 
     private MenuFlyout BrowseContextMenu()
     {
         var menu = new MenuFlyout();
+        AddRefreshPage(menu);
         menu.Items.Add(ContextItem("Search films and series", "Search", OpenSearchLanding));
         if (destination != Library) menu.Items.Add(ContextItem("Open My Nightframe", "Folder", async () => await BrowseAsync(Library)));
         else menu.Items.Add(ContextItem("Reload cache", "RefreshCw", () => ReloadCacheClicked(ReloadCacheButton, new RoutedEventArgs())));
@@ -67,11 +72,28 @@ public sealed partial class MainWindow
     private MenuFlyout SearchContextMenu()
     {
         var menu = new MenuFlyout();
+        AddRefreshPage(menu);
         if (!string.IsNullOrWhiteSpace(Search.Text))
             menu.Items.Add(ContextItem("Clear search", "X", () => { Search.Text = ""; OpenSearchLanding(); }));
         menu.Items.Add(ContextItem("Explore collections", "LayoutDashboard", OpenSearchLanding));
         menu.Items.Add(ContextItem("Back to Home", "ArrowLeft", async () => await BrowseAsync()));
         return menu;
+    }
+
+    private bool refreshingPage;
+
+    private void AddRefreshPage(MenuFlyout menu)
+    {
+        if (refreshPage is not null)
+            menu.Items.Add(ContextItem("Refresh Page", "RefreshCw", async () => await RefreshCurrentPageAsync()));
+    }
+
+    private async Task RefreshCurrentPageAsync()
+    {
+        if (refreshPage is not { } reload || refreshingPage) return;
+        refreshingPage = true;
+        try { await reload(); }
+        finally { refreshingPage = false; }
     }
 
     private MenuFlyout SettingsContextMenu()

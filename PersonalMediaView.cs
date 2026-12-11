@@ -11,6 +11,9 @@ public sealed partial class MainWindow
 {
     private const string PersonalPage = "Personal media";
     private JellyfinConnection? jellyfin;
+    private JellyfinConnection? preloadedServer;
+    private Task<JellyfinConnection.ItemsResponse>? preloadedLibrary;
+    private DateTimeOffset libraryRequestedAt;
     private sealed record JellyfinAccount(string Url, Guid UserId, string Token);
     private static readonly string[] VideoExtensions = [".mp4", ".m4v", ".mkv", ".mov", ".wmv", ".avi", ".webm", ".ts"];
 
@@ -69,7 +72,24 @@ public sealed partial class MainWindow
         { SetStatus("Nightframe couldn’t open that video file."); }
     }
 
-    private async Task OpenPersonalPageAsync(CancellationToken ct)
+    private Task<JellyfinConnection.ItemsResponse> GetPersonalLibraryAsync(JellyfinConnection server, bool refresh)
+    {
+        if (!refresh && ReferenceEquals(server, preloadedServer) &&
+            preloadedLibrary is { IsCanceled: false, IsFaulted: false } saved &&
+            DateTimeOffset.UtcNow - libraryRequestedAt < TimeSpan.FromMinutes(15)) return saved;
+        preloadedServer = server;
+        libraryRequestedAt = DateTimeOffset.UtcNow;
+        return preloadedLibrary = server.ListAsync(0, "", catalogLifetime.Token);
+    }
+
+    private async Task WarmPersonalPageAsync()
+    {
+        if (catalogLifetime.IsCancellationRequested || Jellyfin() is not { } server) return;
+        try { await GetPersonalLibraryAsync(server, refresh: false); }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or IOException or OperationCanceledException) { }
+    }
+
+    private async Task OpenPersonalPageAsync(CancellationToken ct, bool refresh)
     {
         var open = new Button();
         LucideMotion.SetButton(open, "Folder", "Open video file");
@@ -107,7 +127,11 @@ public sealed partial class MainWindow
             status.Text = "Loading Jellyfin…";
             try
             {
-                var page = await server.ListAsync(offset, query, ct);
+                var lookup = offset == 0 && query.Length == 0
+                    ? GetPersonalLibraryAsync(server, refresh)
+                    : server.ListAsync(offset, query, ct);
+                refresh = false;
+                var page = await lookup.WaitAsync(ct);
                 if (ct.IsCancellationRequested) return;
                 foreach (var item in page.Items)
                 {

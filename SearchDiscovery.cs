@@ -77,9 +77,11 @@ public sealed partial class MainWindow
         OpenSearchLanding();
     }
 
-    private void OpenSearchLanding()
+    private void OpenSearchLanding() => ShowSearchLanding(refresh: false);
+
+    private void ShowSearchLanding(bool refresh)
     {
-        if (destination == SearchLanding) return;
+        if (destination == SearchLanding && !refresh) return;
         if (!InSearchView) searchReturn = destination is Home or "Series" or "Films" or "New & Popular" or Library or PersonalPage ? destination : Home;
         searchTransition++;
         searchExit?.Stop();
@@ -89,6 +91,7 @@ public sealed partial class MainWindow
         CloseTrailer();
         BeginCatalogRequest();
         SelectDestination(SearchLanding);
+        refreshPage = () => { ShowSearchLanding(refresh: true); return Task.CompletedTask; };
         SettingsPage.Visibility = Visibility.Collapsed;
         LibraryHeader.Visibility = Visibility.Collapsed;
         personalShelves = null;
@@ -96,7 +99,7 @@ public sealed partial class MainWindow
         SetCatalogLoading(null);
         SetStatus("");
         Search.IsSuggestionListOpen = false;
-        if (loadedPages.TryGetValue(SearchLanding, out var saved))
+        if (!refresh && loadedPages.TryGetValue(SearchLanding, out var saved))
         {
             foreach (var row in saved.Rows) Shelves.Children.Add(row);
             AnimateSearchElement(Shelves, 0);

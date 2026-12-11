@@ -29,7 +29,7 @@ public sealed partial class MainWindow
         page.Spotlight = highlight;
     }
 
-    private async Task<ShelfSource[]> PageSourcesAsync(string tab, CancellationToken cancellation)
+    private async Task<ShelfSource[]> PageSourcesAsync(string tab, CancellationToken cancellation, bool refresh)
     {
         ShelfSource Source(string label, string route, string? type) => new(route, label, route, type);
         if (tab == "New & Popular")
@@ -44,9 +44,10 @@ public sealed partial class MainWindow
         var suffix = tv ? " Series" : " Films";
         var sources = new List<ShelfSource> { Source(tv ? "Popular series" : "Popular films", $"{type}/popular", type) };
         string Discover(string query) => $"discover/{type}?include_adult=false&{query}";
+        var hidden = settings.HiddenShelves.ToHashSet();
         foreach (var (key, label) in OptionalShelves)
         {
-            if (settings.HiddenShelves.Contains(key)) continue;
+            if (hidden.Contains(key)) continue;
             var name = key is "masterpieces" or "binge" ? label : label + suffix;
             var route = key switch
             {
@@ -65,8 +66,8 @@ public sealed partial class MainWindow
             if (key == "period")
             {
                 var keywords = "";
-                try { keywords = await catalog.PeriodKeywordsAsync(cancellation); }
-                catch (HttpRequestException) { }
+                try { keywords = await catalog.PeriodKeywordsAsync(cancellation, refresh); }
+                catch (HttpRequestException) when (!refresh) { }
                 if (keywords.Length > 0) route = Discover($"with_keywords={keywords}");
                 else if (!tv) route = Discover("with_genres=36");
             }
@@ -75,16 +76,18 @@ public sealed partial class MainWindow
         return sources.ToArray();
     }
 
-    private async Task OpenShelfAsync(string title, Movie[] items, ShelfSource? source, int? collectionId = null)
+    private async Task OpenShelfAsync(string title, Movie[] items, ShelfSource? source, int? collectionId = null,
+        string? returnPage = null, bool refresh = false)
     {
         if (!await ExitSearchViewAsync()) return;
-        var from = destination;
+        var from = returnPage ?? destination;
         RememberLoadedPage();
         CloseDetails();
         ClosePlayer();
         CloseTrailer();
         var token = BeginCatalogRequest();
         SelectDestination("Category");
+        refreshPage = () => OpenShelfAsync(title, items, source, collectionId, from, refresh: true);
         SettingsPage.Visibility = Visibility.Collapsed;
         LibraryHeader.Visibility = Visibility.Collapsed;
         SetCatalogLoading(null);
@@ -119,7 +122,7 @@ public sealed partial class MainWindow
                 AnimateSearchElement(tile, Math.Min(delay++, 10) * 20);
             }
         }
-        if (collectionId is { } id)
+        if (collectionId.HasValue || (refresh && source is { Route.Length: > 0 } && catalog.IsConnected))
         {
             if (!catalog.IsConnected)
             {
@@ -129,7 +132,10 @@ public sealed partial class MainWindow
             SetCatalogLoading(SkeletonLayout.Search);
             try
             {
-                items = await Skeletons.WithMinimumAsync(catalog.CollectionAsync(id, token), token);
+                var load = collectionId is { } id
+                    ? catalog.CollectionAsync(id, token, refresh)
+                    : catalog.TitlesAsync(source!.Route, source.Type, token, refresh: true);
+                items = await Skeletons.WithMinimumAsync(load, token);
                 if (token.IsCancellationRequested) return;
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }

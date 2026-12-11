@@ -79,20 +79,20 @@ internal sealed class Catalog
     public Task<Movie[]> SearchAsync(string query, CancellationToken cancellation) =>
         TitlesAsync($"search/multi?include_adult=false&query={Uri.EscapeDataString(query)}", null, cancellation);
 
-    public async Task<Movie[]> SearchResultsAsync(string query, CancellationToken cancellation)
+    public async Task<Movie[]> SearchResultsAsync(string query, CancellationToken cancellation, bool refresh = false)
     {
         var route = $"search/multi?include_adult=false&query={Uri.EscapeDataString(query)}";
-        var first = await GetAsync<Page>(route, cancellation);
+        var first = await GetAsync<Page>(route, cancellation, refresh);
         var remaining = await Task.WhenAll(Enumerable.Range(2, Math.Clamp(first.TotalPages - 1, 0, 3))
-            .Select(page => GetAsync<Page>($"{route}&page={page}", cancellation)));
+            .Select(page => GetAsync<Page>($"{route}&page={page}", cancellation, refresh)));
         return first.Results.Concat(remaining.SelectMany(page => page.Results))
             .Where(item => item.MediaType is "movie" or "tv")
             .Select(item => Normalize(item, item.MediaType!))
             .DistinctBy(item => item.TitleKey).ToArray();
     }
 
-    public async Task<Movie[]> TitlesAsync(string path, string? mediaType, CancellationToken cancellation) =>
-        (await GetAsync<Page>(path, cancellation)).Results
+    public async Task<Movie[]> TitlesAsync(string path, string? mediaType, CancellationToken cancellation, bool refresh = false) =>
+        (await GetAsync<Page>(path, cancellation, refresh)).Results
             .Where(item => mediaType is not null || item.MediaType is "movie" or "tv")
             .Select(item => Normalize(item, mediaType ?? item.MediaType!)).ToArray();
 
@@ -114,11 +114,11 @@ internal sealed class Catalog
     public Task<SeasonDetails> SeasonAsync(int seriesId, int season, CancellationToken cancellation) =>
         GetAsync<SeasonDetails>($"tv/{seriesId}/season/{season}", cancellation);
 
-    public async Task<Movie> MovieTileAsync(int id, CancellationToken cancellation) =>
-        Normalize(await GetAsync<Movie>($"movie/{id}", cancellation), "movie");
+    public async Task<Movie> MovieTileAsync(int id, CancellationToken cancellation, bool refresh = false) =>
+        Normalize(await GetAsync<Movie>($"movie/{id}", cancellation, refresh), "movie");
 
-    public async Task<Movie[]> CollectionAsync(int id, CancellationToken cancellation) =>
-        (await CollectionPreviewAsync(id, cancellation)).Parts
+    public async Task<Movie[]> CollectionAsync(int id, CancellationToken cancellation, bool refresh = false) =>
+        (await GetAsync<CollectionDetails>($"collection/{id}", cancellation, refresh)).Parts
             .OrderBy(part => string.IsNullOrWhiteSpace(part.Release))
             .ThenBy(part => part.Release, StringComparer.Ordinal).ThenBy(part => part.Id)
             .Select(part => Normalize(part, "movie")).ToArray();
@@ -147,11 +147,11 @@ internal sealed class Catalog
     private sealed record Keyword(int Id, string Name);
     private sealed record Keywords(Keyword[] Results);
 
-    public async Task<string> PeriodKeywordsAsync(CancellationToken cancellation)
+    public async Task<string> PeriodKeywordsAsync(CancellationToken cancellation, bool refresh = false)
     {
         var terms = new[] { "period drama", "costume drama", "historical drama" };
         var result = await Task.WhenAll(terms.Select(async name =>
-            (await GetAsync<Keywords>($"search/keyword?query={Uri.EscapeDataString(name)}", cancellation)).Results
+            (await GetAsync<Keywords>($"search/keyword?query={Uri.EscapeDataString(name)}", cancellation, refresh)).Results
                 .Where(item => item.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).Select(item => item.Id)));
         return string.Join("%7C", result.SelectMany(ids => ids).Distinct());
     }
@@ -162,7 +162,7 @@ internal sealed class Catalog
         MediaType = type, ImdbId = title.ImdbId ?? title.ExternalIds?.ImdbId
     };
 
-    private async Task<T> GetAsync<T>(string path, CancellationToken cancellation)
+    private async Task<T> GetAsync<T>(string path, CancellationToken cancellation, bool refresh = false)
     {
         var credential = Credential;
         var bytes = await NightframeCache.MetadataAsync(path, async () =>
@@ -175,7 +175,7 @@ internal sealed class Catalog
             var payload = await response.Content.ReadAsByteArrayAsync();
             using var document = JsonDocument.Parse(payload);
             return payload;
-        }, cancellation);
+        }, cancellation, refresh);
         return JsonSerializer.Deserialize<T>(bytes, Json)
             ?? throw new InvalidOperationException("TMDB returned an empty response.");
     }

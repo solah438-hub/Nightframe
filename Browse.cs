@@ -13,6 +13,7 @@ public sealed partial class MainWindow
     private const string Home = "Home";
     private const string Library = "My Nightframe";
     private string destination = Home;
+    private Func<Task>? refreshPage;
     private Movie[] highlights = [];
     private int highlight;
     private CancellationTokenSource? detailWork;
@@ -60,6 +61,7 @@ public sealed partial class MainWindow
     private void SelectDestination(string label)
     {
         destination = label;
+        refreshPage = null;
         foreach (var button in Navigation.Children.OfType<Button>())
         {
             var isActive = Equals(button.Content, label);
@@ -69,7 +71,7 @@ public sealed partial class MainWindow
         }
     }
 
-    private async Task BrowseAsync(string label = Home)
+    private async Task BrowseAsync(string label = Home, bool refresh = false, bool initial = false)
     {
         if (!await ExitSearchViewAsync()) return;
         RememberLoadedPage();
@@ -83,10 +85,11 @@ public sealed partial class MainWindow
         var token = BeginCatalogRequest();
         var cacheEpoch = NightframeCache.Epoch;
         SelectDestination(label);
+        refreshPage = () => BrowseAsync(label, refresh: true);
         LibraryHeader.Visibility = label == Library ? Visibility.Visible : Visibility.Collapsed;
         highlights = [];
         highlight = 0;
-        if (label == Home && !loadedPages.ContainsKey(label)) ShowFeaturedTitle(null);
+        if (label == Home && !loadedPages.ContainsKey(label)) _ = ShowFeaturedTitleAsync(null, animate: !initial);
         Hero.Visibility = label == Home ? Visibility.Visible : Visibility.Collapsed;
         Shelves.Children.Clear();
         personalShelves = label is Home or Library ? new StackPanel { Spacing = 22 } : null;
@@ -98,16 +101,16 @@ public sealed partial class MainWindow
 
         if (label == PersonalPage)
         {
-            await OpenPersonalPageAsync(token);
+            await OpenPersonalPageAsync(token, refresh);
             return;
         }
         if (label == Library) return;
-        if (loadedPages.TryGetValue(label, out var existing) &&
+        if (!refresh && loadedPages.TryGetValue(label, out var existing) &&
             DateTimeOffset.UtcNow - existing.RefreshedAt < TimeSpan.FromHours(24))
         {
             highlights = existing.Highlights;
             highlight = Math.Clamp(existing.Spotlight, 0, Math.Max(0, highlights.Length - 1));
-            if (label == Home) ShowFeaturedTitle(highlights.ElementAtOrDefault(highlight));
+            if (label == Home) _ = ShowFeaturedTitleAsync(highlights.ElementAtOrDefault(highlight));
             foreach (var row in existing.Rows) Shelves.Children.Add(row);
             SetStatus(existing.Status);
             CatalogView.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
@@ -122,77 +125,56 @@ public sealed partial class MainWindow
             return;
         }
 
-        var pageKey = CatalogPageKey(label);
-        var shownSnapshot = false;
+        var key = CatalogPageKey(label);
+        CatalogPage? snapshot = null;
         try
         {
-            var snapshot = await ReadCatalogPageAsync(pageKey, token);
+            snapshot = await GetSavedCatalogPageAsync(key, cacheEpoch, token);
             if (token.IsCancellationRequested) return;
-            if (snapshot is not null)
+            if (!refresh && snapshot is not null)
             {
-                RenderCatalogPage(label, snapshot.Shelves);
+                var hero = RenderCatalogPage(label, snapshot.Shelves, initial);
                 SaveLoadedPage(label, snapshot.RefreshedAt);
-                shownSnapshot = true;
-                if (DateTimeOffset.UtcNow - snapshot.RefreshedAt < TimeSpan.FromHours(24)) return;
-            }
-            else SetCatalogLoading(label == Home ? SkeletonLayout.Home : SkeletonLayout.Shelf);
-            var sources = await PageSourcesAsync(label, token);
-            var rows = await Task.WhenAll(sources.Select(async source =>
-            {
-                if (source.Route.Length == 0) return (source, Array.Empty<Movie>(), (string?)null);
-                try { return (source, await catalog.TitlesAsync(source.Route, source.Type, token), (string?)null); }
-                catch (HttpRequestException ex) { return (source, Array.Empty<Movie>(), ex.Message); }
-            }));
-            if (token.IsCancellationRequested) return;
-            var shelves = rows.Select(row => new CatalogShelf(row.source, row.Item2)).ToArray();
-            var now = DateTimeOffset.UtcNow;
-            if (rows.All(row => row.Item2.Length == 0))
-            {
-                if (!shownSnapshot) SetStatus(rows.FirstOrDefault().Item3 ?? "No titles are available.");
+                if (!initial && !IsFresh(snapshot)) _ = WarmCatalogPageAsync(label, includeArtwork: false);
+                if (initial) await hero;
                 return;
             }
-            if (!shownSnapshot)
+            SetCatalogLoading(label == Home ? SkeletonLayout.Home : SkeletonLayout.Shelf);
+            var result = await FetchCatalogPageAsync(label, key, cacheEpoch, refresh).WaitAsync(token);
+            if (token.IsCancellationRequested) return;
+            var page = result.Error is null ? result.Page ?? snapshot : snapshot ?? result.Page;
+            if (page is not null)
             {
-                RenderCatalogPage(label, shelves);
-                if (cacheEpoch == NightframeCache.Epoch) SaveLoadedPage(label, now);
+                if (initial) SetCatalogLoading(null, animate: false);
+                var hero = RenderCatalogPage(label, page.Shelves, initial);
+                if (cacheEpoch == NightframeCache.Epoch && (result.Error is null || snapshot is not null))
+                    SaveLoadedPage(label, page.RefreshedAt);
+                if (initial) await hero;
             }
-            else if (rows.All(row => row.Item3 is null))
+            if (!token.IsCancellationRequested)
             {
-                // Keep the currently displayed shelves and scroll positions until the next visit.
-                loadedPages.Remove(label);
+                if (result.Error is { } error) SetStatus(error);
+                else if (page?.Shelves.Any(shelf => shelf.Titles.Length > 0) != true) SetStatus("No titles are available.");
             }
-            if (rows.All(row => row.Item3 is null))
-                await NightframeCache.SavePageAsync(pageKey, JsonSerializer.SerializeToUtf8Bytes(new CatalogPage(shelves, now)), cacheEpoch);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-        catch (Exception ex) { if (!token.IsCancellationRequested && !shownSnapshot) SetStatus(ex.Message); }
-        finally { if (!token.IsCancellationRequested) SetCatalogLoading(null); }
-    }
-
-    private sealed record CatalogShelf(ShelfSource Source, Movie[] Titles);
-    private sealed record CatalogPage(CatalogShelf[] Shelves, DateTimeOffset RefreshedAt);
-    private string CatalogPageKey(string label) => "shelves/v1/" + label + "/" +
-        (label is "Films" or "Series" ? string.Join(",", settings.HiddenShelves.Order()) : "");
-
-    private static async Task<CatalogPage?> ReadCatalogPageAsync(string key, CancellationToken token)
-    {
-        try
+        finally
         {
-            var data = await NightframeCache.ReadPageAsync(key, token);
-            return data is null ? null : JsonSerializer.Deserialize<CatalogPage>(data);
+            if (!token.IsCancellationRequested) SetCatalogLoading(null, animate: !initial);
         }
-        catch (JsonException) { return null; }
     }
 
-    private void RenderCatalogPage(string label, CatalogShelf[] rows)
+    private Task RenderCatalogPage(string label, CatalogShelf[] rows, bool initial)
     {
+        var hero = Task.CompletedTask;
         if (label == Home)
         {
             highlights = rows.SelectMany(row => row.Titles).Where(title => title.BackdropUri is not null)
                 .DistinctBy(title => title.TitleKey).Take(6).ToArray();
-            ShowFeaturedTitle(highlights.FirstOrDefault());
+            hero = ShowFeaturedTitleAsync(highlights.FirstOrDefault(), animate: !initial);
         }
         foreach (var row in rows) AddShelf(Shelves, row.Source.Label, row.Titles, source: row.Source);
+        return hero;
     }
 
     private void SaveLoadedPage(string label, DateTimeOffset? refreshedAt = null)
@@ -244,7 +226,7 @@ public sealed partial class MainWindow
 
     private async void SearchClicked(object sender, RoutedEventArgs args) => await SearchCatalogAsync(Search.Text);
 
-    private async Task SearchCatalogAsync(string text)
+    private async Task SearchCatalogAsync(string text, bool refresh = false)
     {
         suggestionWork?.Cancel();
         Search.ItemsSource = null;
@@ -260,6 +242,7 @@ public sealed partial class MainWindow
         CloseTrailer();
         SettingsPage.Visibility = Visibility.Collapsed;
         SelectDestination("");
+        refreshPage = () => SearchCatalogAsync(query, refresh: true);
         LibraryHeader.Visibility = Visibility.Collapsed;
         var token = BeginCatalogRequest();
         Hero.Visibility = Visibility.Collapsed;
@@ -272,7 +255,7 @@ public sealed partial class MainWindow
         try
         {
             var connected = catalog.IsConnected;
-            var lookup = connected ? catalog.SearchResultsAsync(query, token) : Task.FromResult(
+            var lookup = connected ? catalog.SearchResultsAsync(query, token, refresh) : Task.FromResult(
                 Demo.Where(title => title.Title.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray());
             var matches = await Skeletons.WithMinimumAsync(lookup, token);
             if (token.IsCancellationRequested) return;
@@ -285,13 +268,13 @@ public sealed partial class MainWindow
         finally { if (!token.IsCancellationRequested) SetCatalogLoading(null); }
     }
 
-    private void SetCatalogLoading(SkeletonLayout? layout)
+    private void SetCatalogLoading(SkeletonLayout? layout, bool animate = true)
     {
         SetSkeleton(CatalogLoading, layout, Hero.Height);
         Hero.Visibility = layout is null && destination == Home ? Visibility.Visible : Visibility.Collapsed;
         Shelves.Visibility = layout is null ? Visibility.Visible : Visibility.Collapsed;
         if (layout == SkeletonLayout.Search) AnimateSearchElement(CatalogLoading, 0);
-        if (layout is null && destination.Length > 0) FadeIn(Shelves, .68);
+        if (animate && layout is null && destination.Length > 0) FadeIn(Shelves, .68);
     }
 
     private async void ReloadCacheClicked(object sender, RoutedEventArgs args)
@@ -303,6 +286,7 @@ public sealed partial class MainWindow
         {
             await Task.WhenAll(NightframeCache.ReloadAsync(), Task.Delay(380));
             loadedPages.Clear();
+            savedCatalogPages.Clear();
             if (destination != Library) return;
             await BrowseAsync(Library);
             SetStatus("Cache refreshed. Catalog pages and artwork will update as you open them.");
@@ -318,38 +302,16 @@ public sealed partial class MainWindow
         finally { ReloadCacheButton.IsEnabled = true; }
     }
 
-    private async Task RefreshCatalogCacheIfDueAsync()
+    private async Task RefreshCatalogCacheIfDueAsync(bool warmPages = true)
     {
         try
         {
-            if (await NightframeCache.RefreshDueAsync() && catalog.IsConnected)
-                _ = RefreshSavedCatalogAsync();
+            if (await NightframeCache.RefreshDueAsync() && warmPages)
+                await Task.WhenAll(CatalogTabs.Select(label => WarmCatalogPageAsync(label, includeArtwork: false, existingOnly: true)));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // Keep the current view usable and retry at the next scheduled check.
-        }
-    }
-
-    private async Task RefreshSavedCatalogAsync()
-    {
-        var epoch = NightframeCache.Epoch;
-        foreach (var label in new[] { Home, "Series", "Films", "New & Popular" })
-        {
-            if (epoch != NightframeCache.Epoch) return;
-            var key = CatalogPageKey(label);
-            try
-            {
-                var existing = await ReadCatalogPageAsync(key, CancellationToken.None);
-                if (existing is null || DateTimeOffset.UtcNow - existing.RefreshedAt < TimeSpan.FromHours(24)) continue;
-                var sources = await PageSourcesAsync(label, CancellationToken.None);
-                var shelves = await Task.WhenAll(sources.Select(async source => new CatalogShelf(source, source.Route.Length == 0
-                    ? [] : await catalog.TitlesAsync(source.Route, source.Type, CancellationToken.None))));
-                if (shelves.Any(shelf => shelf.Titles.Length > 0))
-                    await NightframeCache.SavePageAsync(key,
-                        JsonSerializer.SerializeToUtf8Bytes(new CatalogPage(shelves, DateTimeOffset.UtcNow)), epoch);
-            }
-            catch (Exception ex) when (ex is IOException or HttpRequestException or JsonException or InvalidOperationException or OperationCanceledException) { }
         }
     }
 
@@ -443,13 +405,13 @@ public sealed partial class MainWindow
     {
         if (highlights.Length == 0) return;
         highlight = (highlight + steps + highlights.Length) % highlights.Length;
-        ShowFeaturedTitle(highlights[highlight]);
+        _ = ShowFeaturedTitleAsync(highlights[highlight]);
     }
 
     private int heroRevision;
     private Storyboard? heroTransition;
 
-    private async void ShowFeaturedTitle(Movie? movie)
+    private async Task ShowFeaturedTitleAsync(Movie? movie, bool animate = true)
     {
         var revision = ++heroRevision;
         if (movie is not null && featured?.TitleKey == movie.TitleKey && HeroImage.Source is not null)
@@ -474,7 +436,7 @@ public sealed partial class MainWindow
         HeroControls.Visibility = highlights.Length > 1 ? Visibility.Visible : Visibility.Collapsed;
         HeroIndex.Text = highlights.Length > 0 ? $"{highlight + 1} / {highlights.Length}" : "";
         if (same) return;
-        if (!MotionEnabled)
+        if (!animate || !MotionEnabled)
         {
             heroTransition?.Stop();
             HeroPrevious.Source = null;

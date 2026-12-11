@@ -112,36 +112,41 @@ public sealed partial class MainWindow : Window
             }
             else
             {
-                await RefreshCatalogCacheIfDueAsync();
-                var browse = BrowseAsync();
-                await Task.WhenAny(Task.WhenAll(browse, Task.Delay(800)), Task.Delay(1800));
+                await Task.WhenAll(BrowseAsync(initial: true), Task.Delay(650));
+                if (catalogLifetime.IsCancellationRequested) return;
                 var animation = new DoubleAnimation { To = 0, Duration = TimeSpan.FromMilliseconds(260) };
                 Storyboard.SetTarget(animation, Splash);
                 Storyboard.SetTargetProperty(animation, "Opacity");
                 var fade = new Storyboard { Children = { animation } };
                 fade.Completed += (_, _) => Splash.Visibility = Visibility.Collapsed;
                 fade.Begin();
-                await browse;
+                _ = WarmOtherPagesAsync();
+                _ = RefreshCatalogCacheIfDueAsync(warmPages: false);
                 _ = CheckForUpdatesAsync(automatic: true);
             }
         };
         var heroTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(12) };
         heroTimer.Tick += (_, _) =>
         {
-            if (settings.RotateHero && destination == Home && DetailOverlay.Visibility != Visibility.Visible &&
+            if (Splash.Visibility != Visibility.Visible && settings.RotateHero && destination == Home && DetailOverlay.Visibility != Visibility.Visible &&
                 CatalogView.Visibility == Visibility.Visible && CatalogView.VerticalOffset < 100 &&
                 new Windows.UI.ViewManagement.UISettings().AnimationsEnabled)
                 MoveHero(1);
         };
         heroTimer.Start();
         var maintenanceTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
-        maintenanceTimer.Tick += async (_, _) => await Task.WhenAll(
-            RefreshCatalogCacheIfDueAsync(), CheckForUpdatesAsync(automatic: true));
+        maintenanceTimer.Tick += async (_, _) =>
+        {
+            if (Splash.Visibility != Visibility.Visible)
+                await Task.WhenAll(RefreshCatalogCacheIfDueAsync(), CheckForUpdatesAsync(automatic: true));
+        };
         maintenanceTimer.Start();
         Closed += (_, _) =>
         {
             heroTimer.Stop();
             maintenanceTimer.Stop();
+            catalogLifetime.Cancel();
+            catalogRequest?.Cancel();
             PersistCurrentPosition();
             CloseNativeSource();
             player?.Close();

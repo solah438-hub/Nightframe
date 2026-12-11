@@ -84,16 +84,17 @@ public sealed partial class MainWindow
         _ => null
     };
 
-    private async Task OpenUniverseAsync(UniverseShortcut shortcut)
+    private async Task OpenUniverseAsync(UniverseShortcut shortcut, string? returnPage = null, bool refresh = false)
     {
         if (!await ExitSearchViewAsync()) return;
-        var from = loadedPages.ContainsKey(destination) || destination == Library ? destination : SearchLanding;
+        var from = returnPage ?? (loadedPages.ContainsKey(destination) || destination == Library ? destination : SearchLanding);
         RememberLoadedPage();
         ClosePlayer();
         CloseDetails();
         CloseTrailer();
         var token = BeginCatalogRequest();
         SelectDestination(shortcut.PlaybackTitle);
+        refreshPage = () => OpenUniverseAsync(shortcut, from, refresh: true);
         SettingsPage.Visibility = Visibility.Collapsed;
         LibraryHeader.Visibility = Visibility.Collapsed;
         Hero.Visibility = Visibility.Collapsed;
@@ -102,7 +103,7 @@ public sealed partial class MainWindow
         SetCatalogLoading(null);
         SetStatus("");
         Search.IsSuggestionListOpen = false;
-        if (loadedPages.TryGetValue(destination, out var saved))
+        if (!refresh && loadedPages.TryGetValue(destination, out var saved))
         {
             foreach (var row in saved.Rows) Shelves.Children.Add(row);
             CatalogView.UpdateLayout();
@@ -137,7 +138,7 @@ public sealed partial class MainWindow
                 var cardSlot = new Border { Child = UniverseTile(entry.Placeholder, index) };
                 grid.Children.Add(cardSlot);
                 AnimateSearchElement(cardSlot, Math.Min(index, 12) * 18);
-                if (catalog.IsConnected) tasks.Add(EnrichUniverseCardAsync(entry, index, cardSlot, available, token));
+                if (catalog.IsConnected) tasks.Add(EnrichUniverseCardAsync(entry, index, cardSlot, available, token, refresh));
             }
         }
         await Task.WhenAll(tasks);
@@ -146,14 +147,14 @@ public sealed partial class MainWindow
     }
 
     private async Task EnrichUniverseCardAsync(UniverseFilm entry, int index, Border slot, SemaphoreSlim slots,
-        CancellationToken cancellation)
+        CancellationToken cancellation, bool refresh)
     {
         try
         {
             await slots.WaitAsync(cancellation);
             try
             {
-                var item = await catalog.MovieTileAsync(entry.Id, cancellation);
+                var item = await catalog.MovieTileAsync(entry.Id, cancellation, refresh);
                 if (!cancellation.IsCancellationRequested) slot.Child = UniverseTile(item, index);
             }
             finally { slots.Release(); }

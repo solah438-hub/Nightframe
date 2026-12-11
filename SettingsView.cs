@@ -88,6 +88,7 @@ public sealed partial class MainWindow
                 RemoveLegacyTmdbCredential();
                 catalog.Credential = key.Password = credential;
                 loadedPages.Clear();
+                savedCatalogPages.Clear();
                 status.Text = catalog.IsConnected ? "TMDB credential saved." : "TMDB disconnected.";
             }
             catch (System.ComponentModel.Win32Exception) { status.Text = "Windows Credential Manager could not save this change."; }
@@ -101,6 +102,7 @@ public sealed partial class MainWindow
             {
                 await NightframeCache.ReloadAsync();
                 loadedPages.Clear();
+                savedCatalogPages.Clear();
                 status.Text = "Catalog data and artwork will refresh as you browse.";
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { status.Text = "Cache refresh failed."; }
