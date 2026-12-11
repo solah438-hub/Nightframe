@@ -42,6 +42,7 @@ public sealed partial class MainWindow
         trailerView = view;
         TrailerHost.Child = view;
         TrailerHost.Visibility = Visibility.Visible;
+        DetailIdentity.Margin = new Thickness(0);
         TrailerClose.Visibility = Visibility.Visible;
         trailerMuted = muted;
         LucideMotion.SetButton(TrailerAudio, muted ? "Volume2" : "VolumeX", muted ? "Unmute trailer" : "Mute trailer");
@@ -120,6 +121,7 @@ public sealed partial class MainWindow
         TrailerHost.Child = null;
         view.Close();
         TrailerHost.Visibility = Visibility.Collapsed;
+        DetailIdentity.Margin = new Thickness(0, -88, 0, 0);
         TrailerClose.Visibility = Visibility.Collapsed;
         TrailerAudio.Visibility = Visibility.Collapsed;
         TrailerBrowser.Visibility = Visibility.Collapsed;

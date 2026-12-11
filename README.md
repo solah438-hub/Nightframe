@@ -45,6 +45,7 @@
 ### Make it yours
 
 - **Interface** includes themed WinUI controls, animated Lucide icons, artwork placeholders, and a category-based Settings page. Control shelf visibility, horizontal mouse-wheel scrolling, hero rotation, trailer previews, and other playback preferences.
+- **Appearance** offers Nightframe Gold, Midnight Blue, and Oxblood. Choose a local image under **Settings → Appearance** to customize Home, Search, and title details, or restore the charcoal plaster texture.
 - **Cache** keeps catalog snapshots and artwork across restarts. Home loads before the splash fades, then Series, Films, and New & Popular preload in the background. Right-click and choose **Refresh Page** to reload the current view, or use **Reload Cache** for the shared cache.
 - **Updates** check GitHub every 24 hours and on demand. Downloads support pause, resume, and automatic retries. Nightframe verifies the setup’s SHA-256 digest, saves your playback position, closes for the themed updater, and reopens when setup finishes.
 
@@ -63,6 +64,7 @@ To check for an update before the next automatic check, go to **Settings → Nig
 
 - **Jellyfin** · Go to **Settings → Personal media**, enter your server’s base URL, and sign in. Browse from the **Personal media** tab. For trickplay and media segments, generate those on your server.
 - **Local files** · Select **Open video file** from **Personal media**. Playback uses the codecs available on Windows. Local scrub previews are built in.
+- **Downloads** · Get [yt-dlp for Windows](https://github.com/yt-dlp/yt-dlp/releases/latest) and select its executable in **Settings → Personal media** or put it on PATH. Configure FFmpeg there to combine separate video and audio tracks for more quality choices. Open **Personal media → Download from link**, choose the default download folder on first use, and paste a downloadable video link. Select a quality and edit the title, description, year, or artwork. Finished videos appear in the **Downloads** shelf. The download folder can be changed in Settings.
 - **Subtitle alignment and analysis** · Install [ffsubsync](https://ffsubsync.readthedocs.io/en/latest/installation.html) and [FFmpeg with ffprobe](https://ffmpeg.org/download.html#build-windows). Use tools already on PATH or select their executables under **Settings → Personal media**. Intro and credits analysis uses FFmpeg and reads named chapters when ffprobe is available.
 
 ## Build from source

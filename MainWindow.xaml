@@ -20,7 +20,7 @@
                 <ContentControl HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
             </DataTemplate>
             <LinearGradientBrush x:Key="DetailGradient" StartPoint="0,0" EndPoint="0,1">
-                <GradientStop Color="#00121B1E" Offset="0.4"/>
+                <GradientStop Color="#00121B1E" Offset="0.24"/>
                 <GradientStop Color="#FF121B1E" Offset="1"/>
             </LinearGradientBrush>
             <Style x:Key="CaptionButton" TargetType="Button" BasedOn="{StaticResource NightframeButton}">
@@ -38,6 +38,13 @@
                 <Setter Property="Height" Value="39"/>
                 <Setter Property="Padding" Value="13,7,39,7"/>
                 <Setter Property="VerticalContentAlignment" Value="Center"/>
+            </Style>
+            <Style x:Key="PlaybackMenu" TargetType="FlyoutPresenter">
+                <Setter Property="Padding" Value="0"/>
+                <Setter Property="BorderThickness" Value="1"/>
+                <Setter Property="BorderBrush" Value="#40382F"/>
+                <Setter Property="Background" Value="#0D0D0E"/>
+                <Setter Property="CornerRadius" Value="15"/>
             </Style>
         </Grid.Resources>
         <Grid.RowDefinitions>
@@ -85,17 +92,18 @@
                     <Button Content="Personal media" Click="NavClicked" Padding="10,7" Background="Transparent" BorderThickness="0"/>
                 </StackPanel>
             </ScrollViewer>
-            <Grid Grid.Column="2" VerticalAlignment="Center">
+            <Grid x:Name="SearchField" Grid.Column="2" VerticalAlignment="Center" RenderTransformOrigin="1,0.5">
+            <Grid.RenderTransform><ScaleTransform/></Grid.RenderTransform>
             <AutoSuggestBox x:Name="Search" Width="230" VerticalAlignment="Center"
                             TextBoxStyle="{StaticResource HeaderSearchInput}" AutomationProperties.Name="Search films and series"
                             PlaceholderText="Search films and series" TextMemberPath="Title"
                             GotFocus="SearchFocused" TextChanged="SearchTextChanged" QuerySubmitted="SearchSubmitted">
                 <AutoSuggestBox.Resources>
-                    <SolidColorBrush x:Key="TextControlBackground" Color="#182527"/>
-                    <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#202E30"/>
-                    <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#192628"/>
-                    <SolidColorBrush x:Key="TextControlBorderBrush" Color="#405254"/>
-                    <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#687B78"/>
+                    <SolidColorBrush x:Key="TextControlBackground" Color="#0A0A0B"/>
+                    <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#101011"/>
+                    <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#0C0C0D"/>
+                    <SolidColorBrush x:Key="TextControlBorderBrush" Color="#333032"/>
+                    <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#5A5150"/>
                     <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#D0A972"/>
                     <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#B0C2BE"/>
                     <SolidColorBrush x:Key="TextControlButtonForeground" Color="#DBC3A0"/>
@@ -113,6 +121,25 @@
             </Button>
         </Grid>
 
+        <Grid x:Name="HomeAtmosphere" Grid.Row="2" IsHitTestVisible="False">
+            <Image x:Name="CatalogWall" Source="ms-appx:///Assets/CharcoalPlaster.png" Stretch="UniformToFill" Opacity=".88"/>
+            <Rectangle Opacity=".26">
+                <Rectangle.Fill>
+                    <LinearGradientBrush StartPoint="0.82,0" EndPoint="0.28,0.88">
+                        <GradientStop x:Name="HomeLight" Color="#26302A" Offset="0"/>
+                        <GradientStop x:Name="HomeLightEnd" Color="#00030404" Offset="1"/>
+                    </LinearGradientBrush>
+                </Rectangle.Fill>
+            </Rectangle>
+            <Rectangle x:Name="HomeLightDrift" Opacity="0.12">
+                <Rectangle.Fill>
+                    <LinearGradientBrush StartPoint="0,0.5" EndPoint="0.78,0.92">
+                        <GradientStop x:Name="HomeDriftColor" Color="#17241E" Offset="0"/>
+                        <GradientStop x:Name="HomeDriftEnd" Color="#00030404" Offset="1"/>
+                    </LinearGradientBrush>
+                </Rectangle.Fill>
+            </Rectangle>
+        </Grid>
         <ScrollViewer x:Name="CatalogView" Grid.Row="2" VerticalScrollBarVisibility="Auto">
             <StackPanel Padding="26,22,26,36" Spacing="24">
                 <Grid x:Name="Hero" Height="410" CornerRadius="18">
@@ -125,7 +152,7 @@
                             <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
                                 <GradientStop Color="#F6091113" Offset="0"/>
                                 <GradientStop Color="#C2091113" Offset="0.35"/>
-                                <GradientStop Color="#19091113" Offset="0.82"/>
+                                <GradientStop Color="#38091113" Offset="0.82"/>
                             </LinearGradientBrush>
                         </Rectangle.Fill>
                     </Rectangle>
@@ -175,7 +202,7 @@
                 <ColumnDefinition x:Name="SettingsCategoryColumn" Width="232"/>
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
-            <Border Background="#131D20" BorderBrush="#2D3D40" BorderThickness="1" CornerRadius="16">
+            <Border x:Name="SettingsRailSurface" Background="#131D20" BorderBrush="#2D3D40" BorderThickness="1" CornerRadius="16">
                 <Grid Padding="12" RowSpacing="16">
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
                     <StackPanel Spacing="13" Margin="5,3,5,0">
@@ -201,7 +228,7 @@
                     </ListView>
                 </Grid>
             </Border>
-            <Border Grid.Column="1" Background="#121B1E" BorderBrush="#2D3D40" BorderThickness="1" CornerRadius="16">
+            <Border x:Name="SettingsContentSurface" Grid.Column="1" Background="#121B1E" BorderBrush="#2D3D40" BorderThickness="1" CornerRadius="16">
                 <ScrollViewer x:Name="SettingsScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled">
                     <Grid x:Name="SettingsSections" Padding="30,26,30,36"/>
                 </ScrollViewer>
@@ -214,12 +241,21 @@
                     BorderBrush="#324145" BorderThickness="1" Background="#121B1E">
                 <Border.RenderTransform><TranslateTransform/></Border.RenderTransform>
                 <Grid>
+                    <Image x:Name="DetailsWall" Source="ms-appx:///Assets/CharcoalPlaster.png" Stretch="UniformToFill" Opacity=".36" IsHitTestVisible="False"/>
                     <ScrollViewer x:Name="DetailScroll" VerticalScrollBarVisibility="Auto">
                         <StackPanel Spacing="16">
                             <Grid x:Name="DetailBanner" Height="245" Background="#243438">
                                 <Image Source="ms-appx:///Assets/Arrival.png" Stretch="UniformToFill" Opacity=".46"/>
                                 <Image x:Name="DetailBackdrop" Stretch="UniformToFill"/>
                                 <Rectangle Fill="{StaticResource DetailGradient}"/>
+                                <Rectangle IsHitTestVisible="False">
+                                    <Rectangle.Fill>
+                                        <LinearGradientBrush StartPoint="1,0" EndPoint="0,1">
+                                            <GradientStop x:Name="DetailsLight" Color="#00364039" Offset="0"/>
+                                            <GradientStop x:Name="DetailsLightEnd" Color="#00090909" Offset="1"/>
+                                        </LinearGradientBrush>
+                                    </Rectangle.Fill>
+                                </Rectangle>
                                 <Border x:Name="TrailerHost" Visibility="Collapsed" Background="Black"/>
                                 <Button x:Name="TrailerClose" Visibility="Collapsed" Click="TrailerCloseClicked"
                                         HorizontalAlignment="Left" VerticalAlignment="Top" Margin="14"/>
@@ -229,7 +265,7 @@
                                                  HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="14"/>
                             </Grid>
                             <StackPanel Padding="26,0,26,28" Spacing="16">
-                                <Grid ColumnSpacing="17">
+                                <Grid x:Name="DetailIdentity" ColumnSpacing="17" Margin="0,-88,0,0">
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="98"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                                     <Border Background="#243438" CornerRadius="7" Width="98" Height="141" VerticalAlignment="Top">
                                         <Image x:Name="DetailPoster" Stretch="UniformToFill"/>
@@ -267,13 +303,13 @@
                             </StackPanel>
                         </StackPanel>
                     </ScrollViewer>
-                    <Button Click="CloseDetailClicked" HorizontalAlignment="Right" VerticalAlignment="Top"
+                    <Button x:Name="DetailClose" Click="CloseDetailClicked" HorizontalAlignment="Right" VerticalAlignment="Top"
                             Margin="13" AutomationProperties.Name="Close details"><FontIcon Glyph="{StaticResource IconX}" FontSize="16"/></Button>
                 </Grid>
             </Border>
         </Grid>
 
-        <Grid x:Name="PlayerView" Grid.Row="2" Visibility="Collapsed" Background="#070B0D" Padding="22,14,22,18" RowSpacing="10"
+        <Grid x:Name="PlayerView" Grid.Row="2" Visibility="Collapsed" Background="#050506" Padding="22,14,22,18" RowSpacing="10"
               PointerMoved="PlayerPointerMoved">
             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
             <Grid x:Name="PlayerToolbar" ColumnSpacing="12" Margin="0,0,0,3">
@@ -353,7 +389,7 @@
                     </Grid>
                 </StackPanel>
             </Border>
-            <Border x:Name="PlayerActions" Grid.Row="2" Background="#111B1D" BorderBrush="#293B3D" BorderThickness="1"
+            <Border x:Name="PlayerActions" Grid.Row="2" Background="#101011" BorderBrush="#272326" BorderThickness="1"
                     CornerRadius="12" Padding="10,7">
                 <Grid RowSpacing="7" ColumnSpacing="7">
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
@@ -371,24 +407,20 @@
                             Visibility="Collapsed" Background="#EBC282" Foreground="#142022" Padding="12,7"/>
                     <Button Grid.Row="1" Grid.Column="2" x:Name="PlayerOptionsButton" Style="{StaticResource PlayerButton}">
                         <Button.Flyout>
-                            <Flyout x:Name="PlayerOptions" Placement="TopEdgeAlignedRight" Opening="PlayerOptionsOpening">
-                                <Flyout.FlyoutPresenterStyle>
-                                    <Style TargetType="FlyoutPresenter">
-                                        <Setter Property="Padding" Value="0"/>
-                                        <Setter Property="BorderThickness" Value="1"/>
-                                        <Setter Property="BorderBrush" Value="#64553F"/>
-                                        <Setter Property="Background" Value="#131C1E"/>
-                                        <Setter Property="CornerRadius" Value="15"/>
-                                    </Style>
-                                </Flyout.FlyoutPresenterStyle>
+                            <Flyout x:Name="PlayerOptions" Placement="TopEdgeAlignedRight" Opening="PlayerOptionsOpening"
+                                    FlyoutPresenterStyle="{StaticResource PlaybackMenu}">
                                 <Grid Width="306">
                                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-                                    <Border Background="#1C2829" BorderThickness="0,0,0,1" BorderBrush="#3B4945" Padding="16,12"
+                                    <Border Background="#151414" BorderThickness="0,0,0,1" BorderBrush="#2B2522" Padding="14,11"
                                             CornerRadius="14,14,0,0">
-                                        <StackPanel Orientation="Horizontal" Spacing="10">
-                                            <FontIcon Glyph="{StaticResource IconSettings}" Foreground="#EBC282" FontSize="17"/>
-                                            <TextBlock Text="Playback options" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                                        </StackPanel>
+                                        <Grid ColumnSpacing="10">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                            <FontIcon x:Name="PlaybackOptionsGlyph" Glyph="{StaticResource IconSettings}" Foreground="#EBC282" FontSize="17"/>
+                                            <TextBlock Grid.Column="1" Text="Playback options" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                            <Button Grid.Column="2" Click="ClosePlayerOptionsClicked" AutomationProperties.Name="Close playback options" Padding="7">
+                                                <FontIcon Glyph="{StaticResource IconX}" FontSize="13"/>
+                                            </Button>
+                                        </Grid>
                                     </Border>
                                     <ScrollViewer x:Name="PlayerOptionsBody" Grid.Row="1" VerticalScrollBarVisibility="Auto">
                                         <StackPanel Padding="12,10,12,12" Spacing="5">
@@ -399,7 +431,7 @@
                                                     <Setter Property="Padding" Value="10,5"/>
                                                     <Setter Property="MinHeight" Value="33"/>
                                                     <Setter Property="CornerRadius" Value="8"/>
-                                                    <Setter Property="Background" Value="#192426"/>
+                                                    <Setter Property="Background" Value="#151515"/>
                                                     <Setter Property="BorderThickness" Value="0"/>
                                                 </Style>
                                             </StackPanel.Resources>
@@ -427,8 +459,8 @@
                     </Button>
                     <Button Grid.Row="1" Grid.Column="3" x:Name="SubtitleButton" Style="{StaticResource PlayerButton}">
                     <Button.Flyout>
-                        <Flyout x:Name="SubtitleMenu">
-                            <StackPanel Width="290" Spacing="10">
+                        <Flyout x:Name="SubtitleMenu" Placement="TopEdgeAlignedRight" FlyoutPresenterStyle="{StaticResource PlaybackMenu}">
+                            <StackPanel Width="290" Spacing="10" Padding="14">
                                 <TextBlock Text="Local subtitles" FontSize="18" FontWeight="SemiBold"/>
                                 <TextBlock x:Name="SubtitleFileLabel" Text="No local subtitles loaded" TextTrimming="CharacterEllipsis"/>
                                 <Button Content="Load SRT or VTT…" Click="PickSubtitleClicked"/>

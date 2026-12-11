@@ -15,7 +15,6 @@ public sealed partial class MainWindow
     private sealed record UniverseSection(string Title, UniverseFilm[] Films);
     private static readonly UniverseShortcut MarvelShortcut = new("Marvel", "Marvel Cinematic Universe");
     private static readonly UniverseShortcut DcShortcut = new("DC", "DC Cinematic Universes");
-    private static readonly UniverseShortcut[] UniverseShortcuts = [MarvelShortcut, DcShortcut];
 
     private static readonly UniverseSection[] MarvelSections =
     [

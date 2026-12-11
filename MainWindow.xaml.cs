@@ -73,12 +73,16 @@ public sealed partial class MainWindow : Window
         LoadHistory();
         LoadPreferences();
         LoadSettings();
+        ApplyTheme(settings.Theme);
+        Hero.PointerEntered += (_, _) => heroPointerOver = true;
+        Hero.PointerExited += (_, _) => heroPointerOver = false;
         LoadUpdateCheck();
         var initialized = false;
         Root.Loaded += async (_, _) =>
         {
             if (initialized) return;
             initialized = true;
+            _ = RestoreBackgroundAsync();
             var args = Environment.GetCommandLineArgs();
             if (args.Length > 2 && args[1] == "--trailer-probe")
             {
@@ -127,6 +131,7 @@ public sealed partial class MainWindow : Window
                 fade.Completed += (_, _) =>
                 {
                     Splash.Visibility = Visibility.Collapsed;
+                    _ = OfferThemeAsync();
                     Root.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => _ = WarmOtherPagesAsync());
                 };
                 fade.Begin();
@@ -137,7 +142,8 @@ public sealed partial class MainWindow : Window
         var heroTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(12) };
         heroTimer.Tick += (_, _) =>
         {
-            if (Splash.Visibility != Visibility.Visible && settings.RotateHero && destination == Home && DetailOverlay.Visibility != Visibility.Visible &&
+            if (Splash.Visibility != Visibility.Visible && settings.ThemePromptSeen && settings.RotateHero && destination == Home &&
+                !heroPointerOver && !HeroHasKeyboardFocus() && playing is null && DetailOverlay.Visibility != Visibility.Visible &&
                 CatalogView.Visibility == Visibility.Visible && CatalogView.VerticalOffset < 100 &&
                 new Windows.UI.ViewManagement.UISettings().AnimationsEnabled)
                 MoveHero(1);

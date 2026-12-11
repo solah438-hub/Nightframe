@@ -95,10 +95,22 @@ public sealed partial class MainWindow
         LucideMotion.SetButton(open, "Folder", "Open video file");
         open.Click += async (_, _) => await OpenLocalFileAsync();
         var configure = new Button();
+        var download = new Button();
+        LucideMotion.SetButton(download, "Download", "Download from link");
+        var downloads = new StackPanel { Spacing = 12 };
+        void RenderDownloads()
+        {
+            if (ct.IsCancellationRequested) return;
+            downloads.Children.Clear();
+            AddShelf(downloads, "Downloads", MediaDownloads.Library(DownloadIndex).Select(entry => entry.Movie), savedProgress: true);
+        }
+        download.Click += async (_, _) => await ShowDownloadDialogAsync(RenderDownloads);
         LucideMotion.SetButton(configure, "Settings", "Media settings");
         configure.Click += (_, _) => { SettingsClicked(SettingsButton, new RoutedEventArgs()); SettingsCategories.SelectedIndex = SettingsCategories.Items.Count - 1; };
         Shelves.Children.Add(Heading(PersonalPage));
-        Shelves.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { open, configure } });
+        Shelves.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { open, download, configure } });
+        Shelves.Children.Add(downloads);
+        RenderDownloads();
         AddShelf(Shelves, "Recent personal media", history.Where(entry => entry.Title.Personal is not null).Select(entry => entry.Title), savedProgress: true);
         if (Jellyfin() is not { } server)
         {
@@ -204,6 +216,7 @@ public sealed partial class MainWindow
         panel.Children.Add(password);
         panel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { connect, disconnect } });
         panel.Children.Add(status);
+        AddDownloaderSettings(panel);
         AddMediaToolSettings(panel);
     }
 }

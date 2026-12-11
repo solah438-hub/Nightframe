@@ -2,6 +2,7 @@ using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Shapes;
 
 namespace Nightframe;
@@ -35,7 +36,9 @@ public sealed partial class MainWindow
         transition.Begin();
         await Task.Delay(135);
         transition.Stop();
-        return revision == searchTransition;
+        if (revision != searchTransition) return false;
+        subtree.Opacity = 1;
+        return true;
     }
     private sealed record CollectionShortcut(int Id, int LeadFilm, string Title, string Initials, params string[] Aliases)
     {
@@ -64,12 +67,6 @@ public sealed partial class MainWindow
             item.PlaybackTitle.Equals(query, StringComparison.OrdinalIgnoreCase) ||
             item.Aliases.Contains(query, StringComparer.OrdinalIgnoreCase));
 
-    private static object[] BuiltInSuggestions(string query) => UniverseShortcuts
-        .Where(item => item.Title.StartsWith(query, StringComparison.OrdinalIgnoreCase))
-        .Cast<object>()
-        .Concat(DiscoveryCollections.Where(item => item.Title.StartsWith(query, StringComparison.OrdinalIgnoreCase)))
-        .Take(6).ToArray();
-
     private void SearchFocused(object sender, RoutedEventArgs args)
     {
         if (destination is SearchLanding or "" || DetailOverlay.Visibility == Visibility.Visible) return;
@@ -78,6 +75,29 @@ public sealed partial class MainWindow
     }
 
     private void OpenSearchLanding() => ShowSearchLanding(refresh: false);
+
+    private Storyboard? searchFieldMotion;
+
+    private void AnimateSearchField(double peak)
+    {
+        searchFieldMotion?.Stop();
+        if (!MotionEnabled) return;
+        var width = new DoubleAnimationUsingKeyFrames
+        {
+            KeyFrames =
+            {
+                new LinearDoubleKeyFrame { KeyTime = TimeSpan.Zero, Value = 1 },
+                new EasingDoubleKeyFrame { KeyTime = TimeSpan.FromMilliseconds(120), Value = peak,
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } },
+                new EasingDoubleKeyFrame { KeyTime = TimeSpan.FromMilliseconds(310), Value = 1,
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut } }
+            }
+        };
+        Storyboard.SetTarget(width, (ScaleTransform)SearchField.RenderTransform);
+        Storyboard.SetTargetProperty(width, "ScaleX");
+        searchFieldMotion = new Storyboard { Children = { width } };
+        searchFieldMotion.Begin();
+    }
 
     private void ShowSearchLanding(bool refresh)
     {
@@ -91,10 +111,12 @@ public sealed partial class MainWindow
         CloseTrailer();
         BeginCatalogRequest();
         SelectDestination(SearchLanding);
+        AnimateSearchField(1.075);
         refreshPage = () => { ShowSearchLanding(refresh: true); return Task.CompletedTask; };
         SettingsPage.Visibility = Visibility.Collapsed;
         LibraryHeader.Visibility = Visibility.Collapsed;
         personalShelves = null;
+        Shelves.Opacity = 1;
         Shelves.Children.Clear();
         SetCatalogLoading(null);
         SetStatus("");
@@ -102,7 +124,6 @@ public sealed partial class MainWindow
         if (!refresh && loadedPages.TryGetValue(SearchLanding, out var saved))
         {
             foreach (var row in saved.Rows) Shelves.Children.Add(row);
-            AnimateSearchElement(Shelves, 0);
             if (saved.Rows.LastOrDefault() is VariableSizedWrapGrid cachedGrid)
                 for (var index = 0; index < cachedGrid.Children.Count; index++)
                     if (cachedGrid.Children[index] is FrameworkElement tile)
@@ -111,8 +132,9 @@ public sealed partial class MainWindow
             return;
         }
         CatalogView.ChangeView(null, 0, null, true);
-        var heading = new TextBlock { Text = "Explore collections", FontSize = 35 };
-        AnimateSearchElement(Shelves, 0);
+        var heading = new TextBlock { Text = "Explore collections", FontSize = 36,
+            FontFamily = (FontFamily)Application.Current.Resources["DisplayFont"],
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
         Shelves.Children.Add(heading);
         AnimateSearchElement(heading, 0);
         var grid = new VariableSizedWrapGrid { Orientation = Orientation.Horizontal, ItemWidth = 218, ItemHeight = 151 };
@@ -127,22 +149,25 @@ public sealed partial class MainWindow
             {
                 Fill = new LinearGradientBrush
                 {
-                    StartPoint = new Windows.Foundation.Point(0, 0), EndPoint = new Windows.Foundation.Point(1, 1),
+                    StartPoint = new Windows.Foundation.Point(.5, 0), EndPoint = new Windows.Foundation.Point(.5, 1),
                     GradientStops =
                     {
-                        new GradientStop { Offset = 0, Color = Windows.UI.Color.FromArgb(136, 12, 19, 21) },
-                        new GradientStop { Offset = 1, Color = Windows.UI.Color.FromArgb(242, 8, 15, 18) }
+                        new GradientStop { Offset = 0, Color = Windows.UI.Color.FromArgb(20, 5, 5, 6) },
+                        new GradientStop { Offset = .38, Color = Windows.UI.Color.FromArgb(95, 5, 5, 6) },
+                        new GradientStop { Offset = .78, Color = Windows.UI.Color.FromArgb(222, 5, 5, 6) },
+                        new GradientStop { Offset = 1, Color = Windows.UI.Color.FromArgb(255, 5, 5, 6) }
                     }
                 }
             };
             var content = new Grid
             {
-                Width = 205, Height = 137, CornerRadius = new CornerRadius(9), Background = ArtworkPlaceholder,
+                Width = 205, Height = 137, CornerRadius = new CornerRadius(10), Background = new SolidColorBrush(ColorOf(0x100E10)),
                 Children = { art, gradient }
             };
             var copy = new StackPanel { Padding = new Thickness(12, 6, 10, 9), VerticalAlignment = VerticalAlignment.Bottom, Spacing = 3 };
             var brand = new Grid { Height = 53 };
-            brand.Children.Add(new TextBlock { Text = initials, FontSize = 25, Foreground = new SolidColorBrush(Colors.LightGoldenrodYellow), VerticalAlignment = VerticalAlignment.Center });
+            brand.Children.Add(new TextBlock { Text = initials, FontSize = 25,
+                Foreground = new SolidColorBrush(ColorOf(ActiveTheme.Accent)), VerticalAlignment = VerticalAlignment.Center });
             brand.Children.Add(logo);
             logo.RegisterPropertyChangedCallback(Image.SourceProperty, (_, _) =>
             {
@@ -161,7 +186,7 @@ public sealed partial class MainWindow
             tile.Click += async (_, _) => await open();
             var slot = new Border { Child = tile };
             grid.Children.Add(slot);
-            AnimateSearchElement(slot, Math.Min(index, 10) * 25);
+            AnimateSearchElement(slot, Math.Min(index, 8) * 19);
             artworkJobs.Add((collection, company, art, logo));
         }
 

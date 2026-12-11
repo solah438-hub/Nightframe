@@ -62,11 +62,18 @@ public sealed partial class MainWindow
     {
         destination = label;
         refreshPage = null;
+        HomeAtmosphere.Visibility = label == Home || InSearchView ? Visibility.Visible : Visibility.Collapsed;
+        UpdateNavigationTint();
+        RefreshHomeMotion();
+    }
+
+    private void UpdateNavigationTint()
+    {
         foreach (var button in Navigation.Children.OfType<Button>())
         {
-            var isActive = Equals(button.Content, label);
+            var isActive = Equals(button.Content, destination);
             button.Foreground = new SolidColorBrush(isActive
-                ? Windows.UI.Color.FromArgb(255, 235, 194, 130) : Colors.White);
+                ? ColorOf(ActiveTheme.Accent) : Colors.White);
             button.FontWeight = isActive ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
         }
     }
@@ -77,6 +84,7 @@ public sealed partial class MainWindow
         RememberLoadedPage();
         ClosePlayer();
         CloseDetails();
+        homeReturnFocus = null;
         CloseTrailer();
         SettingsPage.Visibility = Visibility.Collapsed;
         suggestionWork?.Cancel();
@@ -199,19 +207,17 @@ public sealed partial class MainWindow
         }
         var universe = ResolveUniverse(query);
         var collection = ResolveCollection(query);
+        if (query.Length < 2 || universe is not null || collection is not null) OpenSearchLanding();
         sender.ItemsSource = universe is not null ? new[] { universe } :
-            collection is not null ? new[] { collection } : BuiltInSuggestions(query);
-        if (universe is not null || collection is not null) return;
-        if (query.Length < 2 || !catalog.IsConnected) return;
+            collection is not null ? new[] { collection } : null;
+        if (universe is not null || collection is not null || query.Length < 2) return;
         try
         {
-            await Task.Delay(325, token);
-            var results = await catalog.SearchAsync(query, token);
-            if (!token.IsCancellationRequested && sender.Text.Trim() == query)
-                sender.ItemsSource = BuiltInSuggestions(query).Concat(results.Take(7)).ToArray();
+            await Task.Delay(380, token);
+            if (InSearchView && sender.Text.Trim() == query)
+                await SearchCatalogAsync(query, inputToken: token);
         }
-        catch (OperationCanceledException) { }
-        catch (Exception) { }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
     }
 
     private async void SearchSubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
@@ -226,15 +232,17 @@ public sealed partial class MainWindow
 
     private async void SearchClicked(object sender, RoutedEventArgs args) => await SearchCatalogAsync(Search.Text);
 
-    private async Task SearchCatalogAsync(string text, bool refresh = false)
+    private async Task SearchCatalogAsync(string text, bool refresh = false, CancellationToken? inputToken = null)
     {
-        suggestionWork?.Cancel();
+        if (inputToken is null) suggestionWork?.Cancel();
         Search.ItemsSource = null;
+        Search.IsSuggestionListOpen = false;
         var query = text.Trim();
         if (query.Length == 0) { OpenSearchLanding(); return; }
         if (ResolveUniverse(query) is { } shortcut) { await OpenUniverseAsync(shortcut); return; }
         if (ResolveCollection(query) is { } collection) { await OpenDiscoveryCollectionAsync(collection); return; }
-        if (!await ExitSearchViewAsync()) return;
+        var fromLanding = destination == SearchLanding;
+        if (!await ExitSearchViewAsync() || inputToken?.IsCancellationRequested == true) return;
         if (!InSearchView) searchReturn = destination is Home or "Series" or "Films" or "New & Popular" or Library or PersonalPage ? destination : Home;
         RememberLoadedPage();
         ClosePlayer();
@@ -242,9 +250,12 @@ public sealed partial class MainWindow
         CloseTrailer();
         SettingsPage.Visibility = Visibility.Collapsed;
         SelectDestination("");
+        if (fromLanding) AnimateSearchField(1.035);
         refreshPage = () => SearchCatalogAsync(query, refresh: true);
         LibraryHeader.Visibility = Visibility.Collapsed;
-        var token = BeginCatalogRequest();
+        var pageToken = BeginCatalogRequest();
+        using var liveRequest = inputToken is { } typing ? CancellationTokenSource.CreateLinkedTokenSource(pageToken, typing) : null;
+        var token = liveRequest?.Token ?? pageToken;
         Hero.Visibility = Visibility.Collapsed;
         Shelves.Children.Clear();
         personalShelves = null;
@@ -258,14 +269,14 @@ public sealed partial class MainWindow
             var lookup = connected ? catalog.SearchResultsAsync(query, token, refresh) : Task.FromResult(
                 Demo.Where(title => title.Title.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray());
             var matches = await Skeletons.WithMinimumAsync(lookup, token);
-            if (token.IsCancellationRequested) return;
+            if (token.IsCancellationRequested || inputToken?.IsCancellationRequested == true) return;
             AddSearchResults(query, matches);
             SetStatus(!connected ? "Connect TMDB in Settings to search the full catalog." :
                 matches.Length == 0 ? "No films or series found." : "");
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-        catch (Exception ex) { if (!token.IsCancellationRequested) SetStatus(ex.Message); }
-        finally { if (!token.IsCancellationRequested) SetCatalogLoading(null); }
+        catch (Exception ex) { if (!token.IsCancellationRequested && inputToken?.IsCancellationRequested != true) SetStatus(ex.Message); }
+        finally { if (!pageToken.IsCancellationRequested) SetCatalogLoading(null); }
     }
 
     private void SetCatalogLoading(SkeletonLayout? layout, bool animate = true)
@@ -437,6 +448,7 @@ public sealed partial class MainWindow
         HeroControls.Visibility = highlights.Length > 1 ? Visibility.Visible : Visibility.Collapsed;
         HeroIndex.Text = highlights.Length > 0 ? $"{highlight + 1} / {highlights.Length}" : "";
         if (same) return;
+        SetHeroAtmosphere(incoming, animate);
         if (!animate || !MotionEnabled)
         {
             heroTransition?.Stop();
@@ -448,8 +460,6 @@ public sealed partial class MainWindow
         heroTransition?.Stop();
         HeroPrevious.Source = outgoing;
         HeroImage.Source = incoming;
-        var transform = new TranslateTransform();
-        HeroCopy.RenderTransform = transform;
         heroTransition = new Storyboard();
         void Animate(DependencyObject target, string property, double from, double to, int time, int delay = 0)
         {
@@ -462,15 +472,17 @@ public sealed partial class MainWindow
             Storyboard.SetTargetProperty(timeline, property);
             heroTransition.Children.Add(timeline);
         }
-        if (incoming is not null) Animate(HeroImage, "Opacity", 0, 1, 1050);
-        else Animate(HeroPrevious, "Opacity", 1, 0, 1050);
-        Animate(HeroCopy, "Opacity", .3, 1, 620, 145);
-        Animate(transform, "Y", 12, 0, 670, 145);
+        if (incoming is not null) Animate(HeroImage, "Opacity", 0, 1, 820);
+        else Animate(HeroPrevious, "Opacity", 1, 0, 820);
         heroTransition.Completed += (_, _) => { if (revision == heroRevision) HeroPrevious.Source = null; };
         heroTransition.Begin();
     }
 
-    private async void HeroClicked(object sender, RoutedEventArgs args) => await ShowMovieAsync(featured ?? Movie.Bunny);
+    private async void HeroClicked(object sender, RoutedEventArgs args)
+    {
+        homeReturnFocus = HeroAction;
+        await ShowMovieAsync(featured ?? Movie.Bunny);
+    }
 
     private static string TitleMeta(Movie title) => string.Join("  •  ", new[]
     {
@@ -541,7 +553,7 @@ public sealed partial class MainWindow
             var title = cards[args.Index];
             var progress = savedProgress ? history.FirstOrDefault(item => item.Title.PlaybackKey == title.PlaybackKey) :
                 name == "My List" ? history.FirstOrDefault(item => !item.Watched && item.Title.TitleKey == title.TitleKey) : null;
-            ((ContentControl)args.Element).Content = Card(title, progress);
+            ((ContentControl)args.Element).Content = Card(title, progress, landscape: destination == Home && name == "Continue Watching");
         };
         row.ElementClearing += (_, args) => ((ContentControl)args.Element).Content = null;
         row.AddHandler(UIElement.PointerWheelChangedEvent, new PointerEventHandler((_, args) => ScrollPosterRail(rail, args)), true);
@@ -593,25 +605,36 @@ public sealed partial class MainWindow
         }
     }
 
-    private Button Card(Movie title, WatchProgress? progress = null)
+    private Button Card(Movie title, WatchProgress? progress = null, bool landscape = false)
     {
-        var cover = new Grid { Height = 211, CornerRadius = new CornerRadius(9), Background = ArtworkPlaceholder };
+        var cover = new Grid { Height = landscape ? 134 : 211, CornerRadius = new CornerRadius(9), Background = ArtworkPlaceholder };
         var fallback = new TextBlock { Text = title.Title, FontSize = 18, Margin = new Thickness(10), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Bottom };
         cover.Children.Add(fallback);
         var poster = new Image { Stretch = Stretch.UniformToFill };
-        SetArtwork(poster, title.PosterUri);
+        SetArtwork(poster, landscape ? title.BackdropUri ?? title.PosterUri : title.PosterUri);
         cover.Children.Add(poster);
         if (progress is { Watched: false })
             cover.Children.Add(new ProgressBar { Value = Math.Clamp(progress.Position * 100000 / progress.Duration, 0, 100), VerticalAlignment = VerticalAlignment.Bottom });
-        var body = new StackPanel { Spacing = 5, Width = 153 };
+        var body = new StackPanel { Spacing = 5, Width = landscape ? 238 : 153 };
         body.Children.Add(cover);
         body.Children.Add(new TextBlock { Text = title.Title, TextTrimming = TextTrimming.CharacterEllipsis, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
-        body.Children.Add(new TextBlock { Text = progress is { Title.IsSeries: true } ? $"S{progress.Title.SeasonNumber} · E{progress.Title.EpisodeNumber}" : title.Year + (title.IsSeries ? " · Series" : ""), FontSize = 12, Foreground = new SolidColorBrush(Colors.Silver) });
+        var meta = progress is { Title.IsSeries: true }
+            ? $"S{progress.Title.SeasonNumber} · E{progress.Title.EpisodeNumber}" : title.Year + (title.IsSeries ? " · Series" : "");
+        if (landscape && progress is { Duration: > 0 })
+        {
+            var minutes = Math.Max(1, (int)Math.Ceiling((progress.Duration / 1000d - progress.Position) / 60d));
+            meta = string.IsNullOrEmpty(meta) ? $"{minutes} min left" : $"{meta} · {minutes} min left";
+        }
+        body.Children.Add(new TextBlock { Text = meta, FontSize = 12, Foreground = new SolidColorBrush(Colors.Silver) });
         var button = new Button { Content = body, Padding = new Thickness(0), Background = null, BorderThickness = new Thickness(0), RenderTransform = new TranslateTransform() };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, progress?.Title.PlaybackTitle ?? title.Title);
         button.PointerEntered += (_, _) => AnimateCard(button, -4);
         button.PointerExited += (_, _) => AnimateCard(button, 0);
-        button.Click += async (_, _) => await ShowMovieAsync(title, progress);
+        button.Click += async (_, _) =>
+        {
+            if (destination == Home && DetailOverlay.Visibility != Visibility.Visible) homeReturnFocus = button;
+            await ShowMovieAsync(title, progress);
+        };
         button.ContextFlyout = TitleContextMenu(title, progress);
         return button;
     }
@@ -713,10 +736,11 @@ public sealed partial class MainWindow
             var bitmap = await job;
             if (!ReferenceEquals(image.Tag, request)) return;
             image.Source = bitmap;
+            if (image == DetailBackdrop) SetDetailAtmosphere(bitmap);
             image.Opacity = 1;
             if (!alreadyDecoded && FadeIn(image, 0) is { } fade) artworkFades.Add(image, fade);
         }
-        catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException or System.Runtime.InteropServices.COMException)
+        catch (Exception ex) when (ex is HttpRequestException or IOException or UnauthorizedAccessException or OperationCanceledException or System.Runtime.InteropServices.COMException)
         {
             if (ReferenceEquals(image.Tag, request)) image.Tag = null;
         }
@@ -742,7 +766,7 @@ public sealed partial class MainWindow
 
     private static async Task<ImageSource> DecodeArtworkAsync(string uri)
     {
-        var bytes = await NightframeCache.ArtworkAsync(uri);
+        var bytes = Path.IsPathFullyQualified(uri) ? await File.ReadAllBytesAsync(uri) : await NightframeCache.ArtworkAsync(uri);
         using var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream();
         using var writer = new Windows.Storage.Streams.DataWriter(stream);
         writer.WriteBytes(bytes);
@@ -751,6 +775,11 @@ public sealed partial class MainWindow
         stream.Seek(0);
         var bitmap = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
         await bitmap.SetSourceAsync(stream);
+        if (uri.Contains("/w1280/", StringComparison.Ordinal))
+        {
+            try { await CacheArtworkToneAsync(bitmap, stream); }
+            catch (System.Runtime.InteropServices.COMException) { }
+        }
         return bitmap;
     }
 }

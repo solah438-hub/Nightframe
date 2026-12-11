@@ -76,6 +76,7 @@ public sealed partial class MainWindow
         DetailScroll.Visibility = Visibility.Visible;
         Navigation.IsHitTestVisible = true;
         CatalogView.IsHitTestVisible = true;
+        RefreshHomeMotion();
     }
 
     private async Task DismissDetailsAsync()
@@ -85,7 +86,11 @@ public sealed partial class MainWindow
         DetailSheet.IsHitTestVisible = false;
         var revision = detailRevision;
         await AnimateDetailsAsync(opening: false);
-        if (revision == detailRevision) CloseDetails();
+        if (revision == detailRevision)
+        {
+            CloseDetails();
+            RestoreHomeFocus();
+        }
     }
 
     private Task AnimateDetailsAsync(bool opening)
@@ -145,6 +150,7 @@ public sealed partial class MainWindow
         CollectionShelves.Children.Clear();
         EpisodeRows.MinHeight = 0;
         SeasonPicker.ItemsSource = null;
+        SetDetailAtmosphere(null);
         RenderDetails(title);
         var artwork = Task.WhenAll(SetArtworkAsync(DetailBackdrop, title.BackdropUri),
             SetArtworkAsync(DetailPoster, title.PosterUri));
@@ -152,10 +158,12 @@ public sealed partial class MainWindow
         if (cancellation.IsCancellationRequested) return;
 
         DetailOverlay.Visibility = Visibility.Visible;
+        RefreshHomeMotion();
         Navigation.IsHitTestVisible = false;
         CatalogView.IsHitTestVisible = false;
         DetailScroll.ChangeView(null, 0, null, true);
         _ = AnimateDetailsAsync(opening: true);
+        if (homeReturnFocus is not null) DetailClose.Focus(FocusState.Programmatic);
         if (!catalog.IsConnected)
         {
             if (title.IsSeries) DetailStatus.Text = "Connect TMDB in Settings to load seasons and episodes.";
@@ -298,8 +306,28 @@ public sealed partial class MainWindow
             ReplaceEpisodeRows(loadedEpisodes.Select(item => BuildEpisode(title, season, item)), anchor);
             return;
         }
-        var grid = new VariableSizedWrapGrid { Orientation = Orientation.Horizontal, ItemWidth = 214, ItemHeight = 225 };
-        foreach (var item in loadedEpisodes) grid.Children.Add(BuildEpisode(title, season, item, gridCard: true));
+        const double gap = 12;
+        const double minimumCardWidth = 184;
+        var grid = new Grid { ColumnSpacing = gap, RowSpacing = gap };
+        var cards = loadedEpisodes.Select(item => BuildEpisode(title, season, item, gridCard: true)).ToArray();
+        foreach (var card in cards) grid.Children.Add(card);
+        void ArrangeColumns(double width)
+        {
+            var columns = Math.Clamp((int)((width + gap) / (minimumCardWidth + gap)), 1, 4);
+            if (columns == grid.ColumnDefinitions.Count) return;
+            grid.ColumnDefinitions.Clear();
+            grid.RowDefinitions.Clear();
+            for (var column = 0; column < columns; column++)
+                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            for (var index = 0; index < cards.Length; index++)
+            {
+                if (index % columns == 0) grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                Grid.SetRow(cards[index], index / columns);
+                Grid.SetColumn(cards[index], index % columns);
+            }
+        }
+        ArrangeColumns(EpisodeRows.ActualWidth);
+        grid.SizeChanged += (_, args) => ArrangeColumns(args.NewSize.Width);
         ReplaceEpisodeRows([grid], anchor);
     }
 
@@ -324,17 +352,21 @@ public sealed partial class MainWindow
         var tile = new Grid { ColumnSpacing = 12 };
         tile.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(140) });
         tile.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        var still = new Image { Stretch = Stretch.UniformToFill, Width = gridCard ? 190 : 140, Height = gridCard ? 107 : 79 };
+        var still = new Image { Stretch = Stretch.UniformToFill };
         SetArtwork(still, Movie.ImageUrl(episode.Still, "w300"));
-        var image = new Border { CornerRadius = new CornerRadius(7), Background = ArtworkPlaceholder, Child = still };
+        var image = new Border { CornerRadius = new CornerRadius(7), Background = ArtworkPlaceholder, Child = still,
+            Width = gridCard ? 192 : 140, Height = gridCard ? 108 : 79 };
         var description = new StackPanel { Spacing = 4 };
-        description.Children.Add(new TextBlock { Text = $"{episode.Number}. {episode.Name}", FontSize = 16, TextWrapping = TextWrapping.Wrap, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+        description.Children.Add(new TextBlock { Text = $"{episode.Number}. {episode.Name}", FontSize = 16, TextWrapping = TextWrapping.Wrap,
+            MaxLines = gridCard ? 2 : 0, TextTrimming = gridCard ? TextTrimming.CharacterEllipsis : TextTrimming.None,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
         if (episode.Runtime is > 0)
             description.Children.Add(new TextBlock { Text = $"{episode.Runtime} min", Foreground = new SolidColorBrush(Colors.Silver) });
         description.Children.Add(new TextBlock { Text = episode.Overview ?? "Synopsis unavailable.", TextWrapping = TextWrapping.Wrap,
             MaxLines = gridCard ? 3 : 0, TextTrimming = gridCard ? TextTrimming.CharacterEllipsis : TextTrimming.None });
         FrameworkElement body;
-        if (gridCard) body = new StackPanel { Width = 190, Spacing = 6, Children = { image, description } };
+        if (gridCard) body = new StackPanel { Spacing = 7, Children =
+            { new Viewbox { Stretch = Stretch.Uniform, Child = image }, description } };
         else
         {
             Grid.SetColumn(description, 1);
@@ -342,7 +374,10 @@ public sealed partial class MainWindow
             tile.Children.Add(description);
             body = tile;
         }
-        var button = new Button { Content = body, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(gridCard ? 7 : 10) };
+        var button = new Button { Content = body, HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            VerticalContentAlignment = gridCard ? VerticalAlignment.Top : VerticalAlignment.Center,
+            Padding = new Thickness(gridCard ? 9 : 10) };
         if (gridCard && episode.Overview is { Length: > 0 } synopsis) ToolTipService.SetToolTip(button, synopsis);
         var title = series.ForEpisode(season, episode);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, $"Play episode {episode.Number}, {episode.Name}");

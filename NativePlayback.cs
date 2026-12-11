@@ -44,9 +44,10 @@ public sealed partial class MainWindow
         NowPlaying.Text = title.Title;
         NextEpisodeButton.Visibility = Visibility.Collapsed;
         SetNativeControls(true);
-        CatalogView.Visibility = Visibility.Collapsed;
+        HideCatalogForPlayback();
         PlayerView.Visibility = Visibility.Visible;
         RefreshWindowFrame();
+        PlayerBack.Focus(FocusState.Programmatic);
         PlayerStatus.Text = "Opening video…";
         SetSkeleton(PlayerLoading, SkeletonLayout.Player);
         try

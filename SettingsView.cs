@@ -14,6 +14,9 @@ public sealed partial class MainWindow
         public bool HorizontalPosterWheel { get; set; } = true;
         public bool AutoTrailer { get; set; }
         public bool Motion { get; set; } = true;
+        public int Theme { get; set; }
+        public bool ThemePromptSeen { get; set; }
+        public string BackgroundName { get; set; } = "";
         public bool RotateHero { get; set; } = true;
         public int DefaultProvider { get; set; } = VidRiftProvider;
         public bool PlaybackDefaultMigrated { get; set; }
@@ -21,6 +24,8 @@ public sealed partial class MainWindow
         public int CaptionSize { get; set; } = 21;
         public int EpisodeLayout { get; set; }
         public string Ffmpeg { get; set; } = "";
+        public string YtDlp { get; set; } = "";
+        public string DownloadFolder { get; set; } = "";
         public string Ffsubsync { get; set; } = "";
         public HashSet<string> HiddenShelves { get; set; } = [];
     }
@@ -131,7 +136,13 @@ public sealed partial class MainWindow
         playback.Children.Add(new TextBlock { Text = "Shortcuts   Space Play/pause   ←/→ Seek   R Replay with captions   F Fullscreen   M Mini player   C Subtitles",
             TextWrapping = TextWrapping.Wrap });
         var captions = SettingsGroup("Appearance and captions", "Appearance", "Palette");
-        AddSettingToggle(captions, "Interface animations", settings.Motion, value => ControlMotion.AllowMotion = settings.Motion = value);
+        AddSettingChoice(captions, "Theme", NightframeThemes.Select(theme => theme.Name).ToArray(), settings.Theme, ApplyTheme);
+        AddBackgroundSettings(captions);
+        AddSettingToggle(captions, "Interface animations", settings.Motion, value =>
+        {
+            ControlMotion.AllowMotion = settings.Motion = value;
+            RefreshHomeMotion();
+        });
         AddSettingToggle(captions, "Rotate the Home banner", settings.RotateHero, value => settings.RotateHero = value);
         AddSettingToggle(captions, "Scroll poster rows with the mouse wheel", settings.HorizontalPosterWheel,
             value => settings.HorizontalPosterWheel = value);
@@ -245,7 +256,7 @@ public sealed partial class MainWindow
         Grid.SetColumn(control, 1);
         row.Children.Add(control);
         group.Children.Add(new Border { Child = row, Padding = new Thickness(16, 9, 16, 9), MinHeight = 53,
-            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 24, 37, 40)),
+            Background = new SolidColorBrush(ColorOf(0x111112)),
             CornerRadius = new CornerRadius(8) });
     }
 }

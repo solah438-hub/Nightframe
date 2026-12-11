@@ -25,6 +25,8 @@ public sealed partial class MainWindow
         PlayerOptionsBody.ChangeView(null, 0, null, true);
     }
 
+    private void ClosePlayerOptionsClicked(object sender, RoutedEventArgs args) => PlayerOptions.Hide();
+
     private async Task OpenPlayerAsync(Movie movie, WatchProgress? progress = null, bool restart = false)
     {
         if (movie.Personal is not null)
@@ -45,9 +47,10 @@ public sealed partial class MainWindow
         NowPlaying.Text = movie.PlaybackTitle;
         NextEpisodeButton.Visibility = movie.IsSeries ? Visibility.Visible : Visibility.Collapsed;
         LucideMotion.SetButton(MiniPlayer, "Shrink", "Mini player");
-        CatalogView.Visibility = Visibility.Collapsed;
+        HideCatalogForPlayback();
         PlayerView.Visibility = Visibility.Visible;
         RefreshWindowFrame();
+        PlayerBack.Focus(FocusState.Programmatic);
         var args = Environment.GetCommandLineArgs();
         var index = diagnosticFile is not null && args.Length > 3 && int.TryParse(args[3], out var value)
             ? Math.Clamp(value, 0, ProviderNames.Length - 1)
@@ -73,7 +76,11 @@ public sealed partial class MainWindow
     private void NextSourceClicked(object sender, RoutedEventArgs args) =>
         Provider.SelectedIndex = (Provider.SelectedIndex + 1) % ProviderNames.Length;
 
-    private void ClosePlayerClicked(object sender, RoutedEventArgs args) => ClosePlayer();
+    private void ClosePlayerClicked(object sender, RoutedEventArgs args)
+    {
+        ClosePlayer();
+        RestoreHomeFocus();
+    }
 
     private async void NextEpisodeClicked(object sender, RoutedEventArgs args)
     {
@@ -152,8 +159,11 @@ public sealed partial class MainWindow
         resume = null;
         PlayerView.Visibility = Visibility.Collapsed;
         CatalogView.Visibility = Visibility.Visible;
+        CatalogView.Opacity = 1;
+        CatalogView.IsEnabled = true;
         RefreshWindowFrame();
-        if (hadPlayback) RenderPersonalShelves();
+        RefreshHomeMotion();
+        if (hadPlayback && destination != Home) RenderPersonalShelves();
     }
 
     private async Task StartSourceAsync(int index)
