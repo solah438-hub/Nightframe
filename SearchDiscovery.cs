@@ -152,7 +152,11 @@ public sealed partial class MainWindow
             copy.Children.Add(new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap, MaxLines = 2,
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
             content.Children.Add(copy);
-            var tile = new Button { Content = content, Padding = new Thickness(0), BorderThickness = new Thickness(0), Background = null };
+            var tile = new Button
+            {
+                Content = content, Padding = new Thickness(0), BorderThickness = new Thickness(0), Background = null,
+                ContextFlyout = CatalogSurfaceMenu()
+            };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(tile, label);
             tile.Click += async (_, _) => await open();
             var slot = new Border { Child = tile };

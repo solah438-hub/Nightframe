@@ -10,7 +10,22 @@ namespace Nightframe;
 
 public sealed partial class MainWindow
 {
-    private void ConfigureContextMenus() => Root.ContextRequested += ShowContextMenu;
+    private void ConfigureContextMenus()
+    {
+        CatalogView.ContextFlyout = CatalogSurfaceMenu();
+        Root.ContextRequested += ShowContextMenu;
+    }
+
+    private MenuFlyout CatalogSurfaceMenu()
+    {
+        var menu = new MenuFlyout();
+        menu.Opening += (_, _) =>
+        {
+            menu.Items.Clear();
+            PopulatePageMenu(menu, InSearchView);
+        };
+        return menu;
+    }
 
     private void ShowContextMenu(UIElement sender, ContextRequestedEventArgs args)
     {
@@ -23,9 +38,9 @@ public sealed partial class MainWindow
             if (ReferenceEquals(current, PlayerView)) { menu = PlayerContextMenu(); break; }
             if (ReferenceEquals(current, DetailOverlay) && selected is { } title) { menu = TitleContextMenu(title, detailResume); break; }
             if (ReferenceEquals(current, SettingsPage)) { menu = SettingsContextMenu(); break; }
-            if (ReferenceEquals(current, Search)) { menu = SearchContextMenu(); break; }
+            if (ReferenceEquals(current, Search)) { menu = PageContextMenu(search: true); break; }
         }
-        menu ??= destination == SearchLanding ? SearchContextMenu() : BrowseContextMenu();
+        menu ??= PageContextMenu(InSearchView);
         args.Handled = true;
         if (args.TryGetPosition(Root, out var position))
             menu.ShowAt(Root, new FlyoutShowOptions { Position = position });
@@ -58,26 +73,28 @@ public sealed partial class MainWindow
         return menu;
     }
 
-    private MenuFlyout BrowseContextMenu()
+    private MenuFlyout PageContextMenu(bool search)
     {
         var menu = new MenuFlyout();
+        PopulatePageMenu(menu, search);
+        return menu;
+    }
+
+    private void PopulatePageMenu(MenuFlyout menu, bool search)
+    {
         AddRefreshPage(menu);
+        if (search)
+        {
+            if (!string.IsNullOrWhiteSpace(Search.Text))
+                menu.Items.Add(ContextItem("Clear search", "X", () => { Search.Text = ""; OpenSearchLanding(); }));
+            menu.Items.Add(ContextItem("Explore collections", "LayoutDashboard", OpenSearchLanding));
+            menu.Items.Add(ContextItem("Back to Home", "ArrowLeft", async () => await BrowseAsync()));
+            return;
+        }
         menu.Items.Add(ContextItem("Search films and series", "Search", OpenSearchLanding));
         if (destination != Library) menu.Items.Add(ContextItem("Open My Nightframe", "Folder", async () => await BrowseAsync(Library)));
         else menu.Items.Add(ContextItem("Reload cache", "RefreshCw", () => ReloadCacheClicked(ReloadCacheButton, new RoutedEventArgs())));
         menu.Items.Add(ContextItem("Open Settings", "Settings", () => SettingsClicked(SettingsButton, new RoutedEventArgs())));
-        return menu;
-    }
-
-    private MenuFlyout SearchContextMenu()
-    {
-        var menu = new MenuFlyout();
-        AddRefreshPage(menu);
-        if (!string.IsNullOrWhiteSpace(Search.Text))
-            menu.Items.Add(ContextItem("Clear search", "X", () => { Search.Text = ""; OpenSearchLanding(); }));
-        menu.Items.Add(ContextItem("Explore collections", "LayoutDashboard", OpenSearchLanding));
-        menu.Items.Add(ContextItem("Back to Home", "ArrowLeft", async () => await BrowseAsync()));
-        return menu;
     }
 
     private bool refreshingPage;
