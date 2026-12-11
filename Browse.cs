@@ -625,6 +625,10 @@ public sealed partial class MainWindow
             var minutes = Math.Max(1, (int)Math.Ceiling((progress.Duration / 1000d - progress.Position) / 60d));
             meta = string.IsNullOrEmpty(meta) ? $"{minutes} min left" : $"{meta} · {minutes} min left";
         }
+        else if (title.Personal is not null && progress is { Watched: false, Position: > 0 })
+        {
+            meta = $"Resume at {TimeSpan.FromSeconds(progress.Position):h\\:mm\\:ss}";
+        }
         body.Children.Add(new TextBlock { Text = meta, FontSize = 12, Foreground = new SolidColorBrush(Colors.Silver) });
         var button = new Button { Content = body, Padding = new Thickness(0), Background = null, BorderThickness = new Thickness(0), RenderTransform = new TranslateTransform() };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, progress?.Title.PlaybackTitle ?? title.Title);
@@ -641,6 +645,7 @@ public sealed partial class MainWindow
 
     private void RenderPersonalShelves()
     {
+        if (destination == PersonalPage) redrawPersonalHistory?.Invoke();
         if (personalShelves is null) return;
         personalShelves.Children.Clear();
         var unfinished = history.Where(item => !item.Watched).ToArray();

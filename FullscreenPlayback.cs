@@ -82,6 +82,7 @@ public sealed partial class MainWindow
 
     private void FinishHidingFullscreenChrome()
     {
+        if (FullscreenChrome.Visibility == Visibility.Visible) HideScrubbing();
         hidingChrome = false;
         FullscreenChrome.Visibility = Visibility.Collapsed;
         chromeTransition?.Stop();

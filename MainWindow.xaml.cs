@@ -74,6 +74,7 @@ public sealed partial class MainWindow : Window
         LoadPreferences();
         LoadSettings();
         ManagedTools.RegisterPath();
+        LoadDownloadQueue();
         ApplyTheme(settings.Theme);
         Hero.PointerEntered += (_, _) => heroPointerOver = true;
         Hero.PointerExited += (_, _) => heroPointerOver = false;
@@ -83,6 +84,7 @@ public sealed partial class MainWindow : Window
         {
             if (initialized) return;
             initialized = true;
+            _ = RunDownloadQueueAsync();
             _ = RestoreBackgroundAsync();
             var args = Environment.GetCommandLineArgs();
             if (args.Length > 2 && args[1] == "--trailer-probe")
@@ -161,6 +163,7 @@ public sealed partial class MainWindow : Window
         {
             heroTimer.Stop();
             maintenanceTimer.Stop();
+            SaveDownloadQueue();
             catalogLifetime.Cancel();
             catalogRequest?.Cancel();
             PersistCurrentPosition();

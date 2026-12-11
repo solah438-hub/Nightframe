@@ -14,6 +14,7 @@ public sealed partial class MainWindow
     private JellyfinConnection? preloadedServer;
     private Task<JellyfinConnection.ItemsResponse>? preloadedLibrary;
     private DateTimeOffset libraryRequestedAt;
+    private Action? redrawPersonalHistory;
     private sealed record JellyfinAccount(string Url, Guid UserId, string Token);
     private static readonly string[] VideoExtensions = [".mp4", ".m4v", ".mkv", ".mov", ".wmv", ".avi", ".webm", ".ts"];
 
@@ -54,7 +55,7 @@ public sealed partial class MainWindow
         var details = await file.GetBasicPropertiesAsync();
         var media = new PersonalMedia(file.Path, null, Guid.Empty, Length: (long)details.Size, Modified: details.DateModified.UtcTicks);
         var movie = new Movie(0, file.DisplayName, null, null, null, null, Personal: media);
-        await OpenPlayerAsync(movie, history.FirstOrDefault(entry => entry.Title.PlaybackKey == movie.PlaybackKey && !entry.Watched));
+        await OpenPlayerAsync(movie);
     }
 
     private async Task OpenLocalPathAsync(string path)
@@ -100,12 +101,23 @@ public sealed partial class MainWindow
         var local = new StackPanel { Spacing = 16 };
         var queue = new StackPanel { Spacing = 8 };
         var downloads = new StackPanel { Spacing = 12 };
+        var personalHistory = new StackPanel { Spacing = 12 };
+        var server = Jellyfin();
         void RenderDownloads()
         {
             if (ct.IsCancellationRequested) return;
             downloads.Children.Clear();
             AddShelf(downloads, "Downloads", MediaDownloads.Library(DownloadIndex).Select(entry => entry.Movie), savedProgress: true);
         }
+        redrawPersonalHistory = () =>
+        {
+            if (ct.IsCancellationRequested) return;
+            RenderDownloads();
+            personalHistory.Children.Clear();
+            AddShelf(personalHistory, "Recent personal media", history.Where(entry => entry.Title.Personal is { } media &&
+                (media.File is not null || server is not null && media.Server == server.Url))
+                .Select(entry => entry.Title), savedProgress: true);
+        };
         download.Click += async (_, _) => await ShowDownloadDialogAsync();
         LucideMotion.SetButton(configure, "Settings", "Media settings");
         configure.Click += (_, _) => { SettingsClicked(SettingsButton, new RoutedEventArgs()); SettingsCategories.SelectedIndex = SettingsCategories.Items.Count - 1; };
@@ -113,12 +125,11 @@ public sealed partial class MainWindow
         local.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { open, download, configure } });
         local.Children.Add(queue);
         local.Children.Add(downloads);
+        local.Children.Add(personalHistory);
         AttachDownloadQueue(queue, ct);
         redrawFinishedDownloads = RenderDownloads;
-        RenderDownloads();
-        AddShelf(local, "Recent personal media", history.Where(entry => entry.Title.Personal?.File is not null)
-            .Select(entry => entry.Title), savedProgress: true);
-        if (Jellyfin() is not { } server)
+        redrawPersonalHistory();
+        if (server is null)
         {
             Shelves.Children.Add(local);
             return Task.CompletedTask;

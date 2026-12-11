@@ -31,6 +31,7 @@ internal static class MediaTools
         if (environment is not null)
             foreach (var (name, value) in environment) info.Environment[name] = value;
         using var process = Process.Start(info) ?? throw new IOException("The media tool could not be started.");
+        using var stopOnCancellation = ct.Register(StopProcess);
         var output = ReadAsync(process.StandardOutput);
         var log = ReadAsync(process.StandardError);
         try
@@ -45,14 +46,18 @@ internal static class MediaTools
         {
             if (!process.HasExited)
             {
-                try
-                {
-                    process.Kill(entireProcessTree: true);
-                    await process.WaitForExitAsync();
-                }
+                StopProcess();
+                try { await process.WaitForExitAsync(); }
                 catch (InvalidOperationException) { }
                 catch (System.ComponentModel.Win32Exception) { }
             }
+        }
+
+        void StopProcess()
+        {
+            try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
+            catch (InvalidOperationException) { }
+            catch (System.ComponentModel.Win32Exception) { }
         }
 
         async Task<string> ReadAsync(StreamReader reader)

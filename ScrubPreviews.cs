@@ -23,10 +23,19 @@ public sealed partial class MainWindow
         if (!nativeReady || playbackDuration <= 0 || sender is not Slider { ActualWidth: > 24 } slider) return;
         if (slider == FullscreenNativeTimeline) WakeFullscreenChrome();
         var x = args.GetCurrentPoint(slider).Position.X;
-        var ratio = Math.Clamp((x - 9) / (slider.ActualWidth - 18), 0, 1);
+        var trackX = Math.Clamp(x, 9, slider.ActualWidth - 9);
+        var ratio = (trackX - 9) / (slider.ActualWidth - 18);
         var second = ratio * playbackDuration / 1000d;
         ScrubTime.Text = TimeSpan.FromSeconds(second).ToString(@"h\:mm\:ss");
         ScrubPreview.Visibility = Visibility.Visible;
+        var anchor = slider.TransformToVisual(ScrubPreviewLayer)
+            .TransformPoint(new Windows.Foundation.Point(trackX, slider.ActualHeight / 2));
+        if (ScrubPreview.DesiredSize.Width == 0)
+            ScrubPreview.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+        var size = ScrubPreview.DesiredSize;
+        Canvas.SetLeft(ScrubPreview, Math.Clamp(anchor.X - size.Width / 2, 0,
+            Math.Max(0, ScrubPreviewLayer.ActualWidth - size.Width)));
+        Canvas.SetTop(ScrubPreview, Math.Max(0, anchor.Y - size.Height - 12));
         var bucket = (int)(second / 3);
         if (bucket == scrubBucket) return;
         scrubBucket = bucket;
@@ -104,7 +113,10 @@ public sealed partial class MainWindow
         return still;
     }
 
-    private void ScrubPointerExited(object sender, PointerRoutedEventArgs args) => HideScrubbing();
+    private void ScrubPointerExited(object sender, PointerRoutedEventArgs args)
+    {
+        if (!ReferenceEquals(draggedTimeline, sender)) HideScrubbing();
+    }
 
     private void HideScrubbing()
     {

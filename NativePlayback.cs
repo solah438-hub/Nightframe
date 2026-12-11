@@ -31,7 +31,8 @@ public sealed partial class MainWindow
         CloseDetails();
         CloseTrailer();
         playing = title;
-        resume = progress is { Watched: false } ? progress : null;
+        var saved = restart ? null : progress ?? history.FirstOrDefault(entry => entry.Title.PlaybackKey == title.PlaybackKey);
+        resume = saved is { Watched: false } ? saved : null;
         protectSavedPosition = false;
         retainedPosition = null;
         decision = "Opening a personal source.";
@@ -261,6 +262,9 @@ public sealed partial class MainWindow
             if (draggedTimeline != timeline) return;
             draggedTimeline = null;
             RequestSeek(0, timeline.Value, relative: true);
+            var point = args.GetCurrentPoint(timeline).Position;
+            if (point.X < 0 || point.X > timeline.ActualWidth || point.Y < 0 || point.Y > timeline.ActualHeight)
+                HideScrubbing();
         }
         timeline.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler(Commit), true);
         timeline.PointerCaptureLost += Commit;

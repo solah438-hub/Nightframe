@@ -102,20 +102,25 @@ internal static class MediaDownloads
     internal static async Task<Entry> SaveAsync(string tool, string? ffmpeg, string folder, string index,
         Uri link, Quality quality, string title, string? description, string? year, int runtime,
         string? artwork, CancellationToken ct, bool sourceArtwork = false, IProgress<Transfer>? progress = null,
-        Artwork? matchedArtwork = null)
+        Artwork? matchedArtwork = null, Guid? jobId = null)
     {
         ct.ThrowIfCancellationRequested();
-        var id = Guid.NewGuid().ToString("N");
+        var id = (jobId ?? Guid.NewGuid()).ToString("N");
         var stage = Path.Combine(folder, $".nightframe-{id}.partial");
         var destination = Path.Combine(folder, $"Nightframe-{id}");
         var manifest = Path.Combine(index, id + ".json");
+        if (File.Exists(manifest))
+            return JsonSerializer.Deserialize<Entry>(File.ReadAllText(manifest))
+                ?? throw new InvalidDataException("The saved download entry could not be read.");
+        // Recover a shutdown between moving the finished folder and publishing its library entry.
+        if (Directory.Exists(destination)) Directory.Move(destination, stage);
         Directory.CreateDirectory(stage);
         var committed = false;
         var moved = false;
         try
         {
             var arguments = new List<string> { "--ignore-config", "--encoding", "utf-8", "--no-playlist", "--no-warnings",
-                "--socket-timeout", "20", "--progress", "--newline", "--progress-delta", "0.5",
+                "--socket-timeout", "20", "--continue", "--part", "--progress", "--newline", "--progress-delta", "0.5",
                 "--progress-template", "download:NF_PROGRESS:%(progress._percent_str)s",
                 "--progress-template", "postprocess:NF_PROCESS:%(progress.status)s", "--format", quality.Selector,
                 "--paths", stage, "--output", "video.%(ext)s", "--print", "after_move:NF_FILE:%(filepath)s" };
@@ -136,7 +141,7 @@ internal static class MediaDownloads
                     progress?.Report(new Transfer(null, "Finishing file"));
             });
             var path = result.Output.Split('\n').LastOrDefault(line => line.StartsWith("NF_FILE:", StringComparison.Ordinal))
-                ?["NF_FILE:".Length..].Trim() ?? "";
+                ?["NF_FILE:".Length..].Trim() ?? Path.Combine(stage, $"video.{quality.Container}");
             if (!Path.IsPathFullyQualified(path))
                 throw new InvalidDataException("The downloader did not report a finished file.");
             var file = new FileInfo(Path.GetFullPath(path));
@@ -150,7 +155,7 @@ internal static class MediaDownloads
             if (artwork is not null)
             {
                 artworkName = "artwork" + Path.GetExtension(artwork);
-                File.Copy(artwork, Path.Combine(stage, artworkName));
+                File.Copy(artwork, Path.Combine(stage, artworkName), overwrite: true);
             }
             else if (matchedArtwork?.Poster is { Length: > 0 } poster)
             {
@@ -187,8 +192,11 @@ internal static class MediaDownloads
         {
             if (!committed)
             {
-                var partial = moved ? destination : stage;
-                try { if (Directory.Exists(partial)) Directory.Delete(partial, recursive: true); }
+                try
+                {
+                    if (jobId is null) DeleteFolder(moved ? destination : stage);
+                    else if (moved) Directory.Move(destination, stage);
+                }
                 catch (IOException) { }
                 catch (UnauthorizedAccessException) { }
                 try { File.Delete(manifest + ".tmp"); }
@@ -196,6 +204,14 @@ internal static class MediaDownloads
                 catch (UnauthorizedAccessException) { }
             }
         }
+    }
+
+    internal static void DiscardPartial(string folder, Guid id) =>
+        DeleteFolder(Path.Combine(folder, $".nightframe-{id:N}.partial"));
+
+    private static void DeleteFolder(string path)
+    {
+        if (Directory.Exists(path)) Directory.Delete(path, recursive: true);
     }
 
     internal static IEnumerable<Entry> Library(string index)

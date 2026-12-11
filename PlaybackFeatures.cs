@@ -57,6 +57,11 @@ public sealed partial class MainWindow
 
     private WatchProgress? CurrentCheckpoint()
     {
+        if (playing?.Personal is not null)
+        {
+            if (!nativeReady || nativePlayer is null) return null;
+            if (!mediaEnded) playbackPosition = nativePlayer.PlaybackSession.Position.TotalSeconds;
+        }
         if (playing is not { } title || playbackDuration <= 0 || playbackPosition < 1) return null;
         return new WatchProgress(title, playbackPosition, playbackDuration, DateTimeOffset.UtcNow,
             playbackIdentity, mediaEnded);
