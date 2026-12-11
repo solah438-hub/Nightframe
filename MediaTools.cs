@@ -18,7 +18,8 @@ internal static class MediaTools
         return paths.Where(Path.IsPathFullyQualified).Select(path => Path.Combine(path, fileName)).FirstOrDefault(File.Exists);
     }
 
-    internal static async Task<(string Output, string Log)> RunAsync(string executable, IEnumerable<string> arguments, CancellationToken ct)
+    internal static async Task<(string Output, string Log)> RunAsync(string executable, IEnumerable<string> arguments,
+        CancellationToken ct, IReadOnlyDictionary<string, string>? environment = null)
     {
         var info = new ProcessStartInfo(executable)
         {
@@ -26,6 +27,8 @@ internal static class MediaTools
             StandardOutputEncoding = System.Text.Encoding.UTF8, StandardErrorEncoding = System.Text.Encoding.UTF8
         };
         foreach (var argument in arguments) info.ArgumentList.Add(argument);
+        if (environment is not null)
+            foreach (var (name, value) in environment) info.Environment[name] = value;
         using var process = Process.Start(info) ?? throw new IOException("The media tool could not be started.");
         var output = process.StandardOutput.ReadToEndAsync(ct);
         var log = process.StandardError.ReadToEndAsync(ct);

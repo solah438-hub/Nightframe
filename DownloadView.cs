@@ -70,7 +70,7 @@ public sealed partial class MainWindow
         var link = new TextBox { Header = "Video link", PlaceholderText = "https://…" };
         var inspect = new Button { Content = "Check available qualities", IsEnabled = tool is not null };
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap };
-        if (tool is null) status.Text = "Choose yt-dlp in Settings → Personal media, then reopen the downloader.";
+        if (tool is null) status.Text = "Install yt-dlp in Settings → Personal media → Media tools, then reopen the downloader.";
         var progress = new ProgressBar { IsIndeterminate = true, Visibility = Visibility.Collapsed };
         var quality = new ComboBox { Header = "Quality", HorizontalAlignment = HorizontalAlignment.Stretch,
             DisplayMemberPath = nameof(MediaDownloads.Quality.Label) };

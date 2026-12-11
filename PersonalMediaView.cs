@@ -216,6 +216,7 @@ public sealed partial class MainWindow
         panel.Children.Add(password);
         panel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { connect, disconnect } });
         panel.Children.Add(status);
+        AddManagedMediaToolSettings(panel);
         AddDownloaderSettings(panel);
         AddMediaToolSettings(panel);
     }

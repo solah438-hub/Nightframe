@@ -73,6 +73,7 @@ public sealed partial class MainWindow : Window
         LoadHistory();
         LoadPreferences();
         LoadSettings();
+        ManagedTools.RegisterPath();
         ApplyTheme(settings.Theme);
         Hero.PointerEntered += (_, _) => heroPointerOver = true;
         Hero.PointerExited += (_, _) => heroPointerOver = false;
