@@ -40,6 +40,12 @@ public sealed partial class MainWindow : Window
         LucideMotion.SetButton(NextEpisodeButton, "SkipForward", "Next episode");
         LucideMotion.SetButton(SubtitleButton, "MessageSquareText", "Subtitles");
         LucideMotion.SetButton(PlayerOptionsButton, "Settings", "Options");
+        LucideMotion.SetButton(NextSourceButton, "ArrowRight", "Next source");
+        LucideMotion.SetButton(OptionReplay, "RotateCcw", "Replay with captions");
+        LucideMotion.SetButton(OptionEditions, "Layers", "Playback editions");
+        LucideMotion.SetButton(AnalyzeMarkersButton, "SkipForward", "Analyze intro and credits");
+        LucideMotion.SetButton(OptionDiagnostics, "Info", "Diagnostics");
+        LucideMotion.SetButton(MiniPlayer, "Shrink", "Mini player");
         PlayerHost.SizeChanged += (_, args) => FitPauseSynopsis(args.NewSize.Width, args.NewSize.Height);
         LucideMotion.SetButton(FullscreenCaptions, "MessageSquareText", "Subtitles");
         LucideMotion.SetButton(TrailerBrowser, "ExternalLink", "Open trailer in browser");

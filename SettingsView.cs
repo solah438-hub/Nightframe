@@ -15,7 +15,8 @@ public sealed partial class MainWindow
         public bool AutoTrailer { get; set; }
         public bool Motion { get; set; } = true;
         public bool RotateHero { get; set; } = true;
-        public int DefaultProvider { get; set; }
+        public int DefaultProvider { get; set; } = VidRiftProvider;
+        public bool PlaybackDefaultMigrated { get; set; }
         public int MarkerSource { get; set; }
         public int CaptionSize { get; set; } = 21;
         public int EpisodeLayout { get; set; }
@@ -35,6 +36,12 @@ public sealed partial class MainWindow
         try { settings = JsonSerializer.Deserialize<NightframeSettings>(File.ReadAllText(SettingsFile)) ?? new(); }
         catch (IOException) { }
         catch (JsonException) { }
+        if (!settings.PlaybackDefaultMigrated)
+        {
+            settings.DefaultProvider = VidRiftProvider;
+            settings.PlaybackDefaultMigrated = true;
+            SaveSettings();
+        }
         SkipSource.SelectedIndex = Math.Clamp(settings.MarkerSource, 0, 3);
         SubtitleText.FontSize = Math.Clamp(settings.CaptionSize, 16, 32);
         EpisodeLayoutPicker.SelectedIndex = Math.Clamp(settings.EpisodeLayout, 0, 1);

@@ -8,7 +8,9 @@ namespace Nightframe;
 public sealed partial class MainWindow
 {
     private const string PlayerOrigin = "https://nightframe.example";
-    private static readonly string[] ProviderNames = ["Vidora", "VidSrc", "VidRift"];
+    // The first three slots are persisted in existing playback preferences.
+    private static readonly string[] ProviderNames = ["Vidora", "VidSrc", "VidRift", "Videasy (WS)", "VidAPI"];
+    private const int VidRiftProvider = 2;
     private WebView2? player;
     private Movie? playing;
     private CancellationTokenSource? playbackAttempt;
@@ -16,6 +18,12 @@ public sealed partial class MainWindow
     private bool confirmedPlaying;
     private int activeProvider = -1;
     private string? diagnosticFile;
+
+    private void PlayerOptionsOpening(object sender, object args)
+    {
+        PlayerOptionsBody.MaxHeight = Math.Clamp(Root.ActualHeight - 150, 170, 495);
+        PlayerOptionsBody.ChangeView(null, 0, null, true);
+    }
 
     private async Task OpenPlayerAsync(Movie movie, WatchProgress? progress = null, bool restart = false)
     {

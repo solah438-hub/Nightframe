@@ -371,24 +371,57 @@
                             Visibility="Collapsed" Background="#EBC282" Foreground="#142022" Padding="12,7"/>
                     <Button Grid.Row="1" Grid.Column="2" x:Name="PlayerOptionsButton" Style="{StaticResource PlayerButton}">
                         <Button.Flyout>
-                            <Flyout x:Name="PlayerOptions" Placement="TopEdgeAlignedRight">
-                                <StackPanel Spacing="8" Width="255">
-                                    <TextBlock Text="Playback options" FontWeight="SemiBold" FontSize="17"/>
-                                    <ComboBox x:Name="Provider" Header="Video source" MinWidth="135" SelectionChanged="ProviderChanged"
-                                              AutomationProperties.Name="Playback provider"/>
-                                    <Button x:Name="NextSourceButton" Content="Next source" Click="NextSourceClicked"/>
-                                    <ComboBox x:Name="SkipSource" Header="Skip markers" SelectedIndex="0" SelectionChanged="SkipSourceChanged"
-                                              AutomationProperties.Name="Skip timestamp source">
-                                        <x:String>Auto</x:String><x:String>SkipDB</x:String><x:String>TheIntroDB</x:String><x:String>Off</x:String>
-                                    </ComboBox>
-                                    <Button Content="Replay with captions" Click="ReplayCaptionsClicked"/>
-                                    <Button Content="Playback editions" Click="EditionsClicked"/>
-                                    <Button x:Name="ChaptersButton" Click="ChaptersClicked"/>
-                                    <Button x:Name="AnalyzeMarkersButton" Content="Analyze intro and credits" Visibility="Collapsed" Click="AnalyzeMarkersClicked"/>
-                                    <Button x:Name="MiniPlayer" Content="Mini player" Click="MiniPlayerClicked"/>
-                                    <Button x:Name="NextEpisodeButton" Click="NextEpisodeClicked" Visibility="Collapsed"/>
-                                    <Button Content="Diagnostics" Click="DiagnosticsClicked"/>
-                                </StackPanel>
+                            <Flyout x:Name="PlayerOptions" Placement="TopEdgeAlignedRight" Opening="PlayerOptionsOpening">
+                                <Flyout.FlyoutPresenterStyle>
+                                    <Style TargetType="FlyoutPresenter">
+                                        <Setter Property="Padding" Value="0"/>
+                                        <Setter Property="BorderThickness" Value="1"/>
+                                        <Setter Property="BorderBrush" Value="#64553F"/>
+                                        <Setter Property="Background" Value="#131C1E"/>
+                                        <Setter Property="CornerRadius" Value="15"/>
+                                    </Style>
+                                </Flyout.FlyoutPresenterStyle>
+                                <Grid Width="306">
+                                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                                    <Border Background="#1C2829" BorderThickness="0,0,0,1" BorderBrush="#3B4945" Padding="16,12"
+                                            CornerRadius="14,14,0,0">
+                                        <StackPanel Orientation="Horizontal" Spacing="10">
+                                            <FontIcon Glyph="{StaticResource IconSettings}" Foreground="#EBC282" FontSize="17"/>
+                                            <TextBlock Text="Playback options" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Border>
+                                    <ScrollViewer x:Name="PlayerOptionsBody" Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                                        <StackPanel Padding="12,10,12,12" Spacing="5">
+                                            <StackPanel.Resources>
+                                                <Style x:Key="PlayerOptionAction" TargetType="Button" BasedOn="{StaticResource NightframeButton}">
+                                                    <Setter Property="HorizontalAlignment" Value="Stretch"/>
+                                                    <Setter Property="HorizontalContentAlignment" Value="Left"/>
+                                                    <Setter Property="Padding" Value="10,5"/>
+                                                    <Setter Property="MinHeight" Value="33"/>
+                                                    <Setter Property="CornerRadius" Value="8"/>
+                                                    <Setter Property="Background" Value="#192426"/>
+                                                    <Setter Property="BorderThickness" Value="0"/>
+                                                </Style>
+                                            </StackPanel.Resources>
+                                            <StackPanel x:Name="ProviderRow" Spacing="5">
+                                                <ComboBox x:Name="Provider" Header="Video source" HorizontalAlignment="Stretch" SelectionChanged="ProviderChanged"
+                                                          AutomationProperties.Name="Playback provider"/>
+                                                <Button x:Name="NextSourceButton" Style="{StaticResource PlayerOptionAction}" Click="NextSourceClicked"/>
+                                            </StackPanel>
+                                            <ComboBox x:Name="SkipSource" Header="Skip markers" Margin="0,3,0,4" HorizontalAlignment="Stretch" SelectedIndex="0"
+                                                      SelectionChanged="SkipSourceChanged" AutomationProperties.Name="Skip timestamp source">
+                                                <x:String>Auto</x:String><x:String>SkipDB</x:String><x:String>TheIntroDB</x:String><x:String>Off</x:String>
+                                            </ComboBox>
+                                            <Button x:Name="OptionReplay" Style="{StaticResource PlayerOptionAction}" Click="ReplayCaptionsClicked"/>
+                                            <Button x:Name="OptionEditions" Style="{StaticResource PlayerOptionAction}" Click="EditionsClicked"/>
+                                            <Button x:Name="ChaptersButton" Style="{StaticResource PlayerOptionAction}" Click="ChaptersClicked"/>
+                                            <Button x:Name="AnalyzeMarkersButton" Style="{StaticResource PlayerOptionAction}" Visibility="Collapsed" Click="AnalyzeMarkersClicked"/>
+                                            <Button x:Name="MiniPlayer" Style="{StaticResource PlayerOptionAction}" Click="MiniPlayerClicked"/>
+                                            <Button x:Name="NextEpisodeButton" Style="{StaticResource PlayerOptionAction}" Click="NextEpisodeClicked" Visibility="Collapsed"/>
+                                            <Button x:Name="OptionDiagnostics" Style="{StaticResource PlayerOptionAction}" Click="DiagnosticsClicked"/>
+                                        </StackPanel>
+                                    </ScrollViewer>
+                                </Grid>
                             </Flyout>
                         </Button.Flyout>
                     </Button>

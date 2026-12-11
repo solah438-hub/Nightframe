@@ -20,7 +20,9 @@
   const urls = [
     'https://vidora.ac/' + route + '?autoplay=true',
     'https://vidsrc.sh/embed/' + route,
-    'https://embed.vidrift.net/embed/' + route + (probe ? '?muted=1' : '')
+    'https://embed.vidrift.net/embed/' + route + (probe ? '?muted=1' : ''),
+    'https://player.videasy.ws/embed/' + route + '?autoplay=1',
+    'https://vaplayer.ru/embed/' + route
   ];
   const provider = Number(parameters.get('provider'));
   if (/^[1-9][0-9]{0,9}$/.test(id) && urls[provider] &&

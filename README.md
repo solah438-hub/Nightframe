@@ -34,7 +34,7 @@
 
 ### Play and personalize
 
-- **Web playback** runs in WebView2 with Vidora, VidSrc, and VidRift. Nightframe remembers your preferred provider per title. Automatic failover resumes only when the title or episode, measured runtime, and direct media asset match. Availability and controls depend on the provider.
+- **Web playback** uses direct WebView2 embeds with VidRift as the default, plus Vidora, VidSrc, Videasy (WS), and VidAPI. Nightframe remembers your preferred provider per title. Automatic failover resumes only when the title or episode, measured runtime, and direct media asset match. Availability and controls depend on the provider.
 - **Personal playback** opens local video files and streams movies or episodes from Jellyfin. Scrub with thumbnails generated from local video frames or supplied by Jellyfin trickplay.
 - **Playback tools** include fullscreen, an always-on-top mini player, a poster and synopsis on pause, edition comparison, chapter navigation and thumbnails where available, and playback diagnostics. Load WebVTT chapters for local playback.
 - **Subtitles** support SRT and WebVTT, timing adjustments in 250 ms steps, saved per-title preferences, automatic alignment for supported local media, and a 10-second replay with temporary captions when a track is available.

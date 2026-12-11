@@ -211,7 +211,7 @@ public sealed partial class MainWindow
         NativeTimeline.Visibility = FullscreenNativeTimeline.Visibility =
             active ? Visibility.Visible : Visibility.Collapsed;
         if (!active) AutoAlignButton.Visibility = AnalyzeMarkersButton.Visibility = Visibility.Collapsed;
-        Provider.Visibility = NextSourceButton.Visibility = SkipSource.Visibility =
+        ProviderRow.Visibility = SkipSource.Visibility =
             FullscreenProgress.Visibility = active ? Visibility.Collapsed : Visibility.Visible;
         NativePlayPause.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
     }

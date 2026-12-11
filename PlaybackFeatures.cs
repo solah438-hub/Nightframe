@@ -70,12 +70,10 @@ public sealed partial class MainWindow
             PlayerStatus.Text = reason + " Choose Next source to try another provider.";
             return;
         }
-        var inOrder = Enumerable.Range(1, ProviderNames.Length).Select(offset =>
-            (Provider.SelectedIndex + offset + ProviderNames.Length) % ProviderNames.Length)
-            .Where(index => !attemptedProviders.Contains(index));
-        // VidRift can start inside the embed without the external start screen used by VidSrc.
-        var next = !confirmedPlaying && failoverProbe is null && !attemptedProviders.Contains(2)
-            ? 2 : inOrder.FirstOrDefault(-1);
+        var order = failoverProbe is null
+            ? Enumerable.Range(0, ProviderNames.Length).OrderBy(index => index == VidRiftProvider ? -1 : index)
+            : Enumerable.Range(1, ProviderNames.Length).Select(offset => (Provider.SelectedIndex + offset) % ProviderNames.Length);
+        var next = order.FirstOrDefault(index => !attemptedProviders.Contains(index), -1);
         if (next < 0)
         {
             decision = $"Automatic failover stopped after trying {attemptedProviders.Count} sources.";
@@ -103,7 +101,7 @@ public sealed partial class MainWindow
             await Task.Delay(1000, cancellation);
             var now = DateTimeOffset.UtcNow;
             if (mediaEnded || seekRequest is not null || mediaSeeking) continue;
-            var startupGrace = activeProvider == 0 ? 14 : 22;
+            var startupGrace = activeProvider switch { 0 => 14, 3 or 4 => 34, _ => 22 };
             if (!confirmedPlaying && now - lastAdvance > TimeSpan.FromSeconds(startupGrace) ||
                 confirmedPlaying && (!mediaPaused || now - lastHeartbeat > TimeSpan.FromSeconds(15)) &&
                 now - lastAdvance > TimeSpan.FromSeconds(18))
