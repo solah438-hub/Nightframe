@@ -1,70 +1,85 @@
-<p align="center">
-  <img src="Assets/Nightframe.png" width="78" alt="Nightframe icon">
-</p>
-
-<h1 align="center">Nightframe</h1>
-
-<p align="center">A Windows movie and TV catalog with a personal library and a built-in player.</p>
+<h1 align="center">
+  <img src="docs/readme/masthead.svg" width="1120" alt="Nightframe — movies and TV on Windows">
+</h1>
 
 <p align="center">
-  <a href="https://github.com/solah438-hub/Nightframe/releases/latest/download/Nightframe-Setup-x64.exe"><strong>Download Nightframe Setup for Windows x64</strong></a>
-  ·
-  <a href="https://github.com/solah438-hub/Nightframe/releases">Release notes</a>
+  <a href="https://github.com/solah438-hub/Nightframe/releases/latest/download/Nightframe-Setup-x64.exe"><img src="docs/readme/download.svg" width="242" height="48" alt="Download for Windows x64"></a>
+  <a href="#install"><img src="docs/readme/setup-guide.svg" width="137" height="48" alt="Setup guide"></a>
+  <a href="https://github.com/solah438-hub/Nightframe/releases"><img src="docs/readme/releases.svg" width="140" height="48" alt="Release notes"></a>
 </p>
 
-![Nightframe coastline artwork](Assets/Arrival.png)
+<p align="center">
+  Nightframe is a WinUI 3 app for discovering films and series, keeping track of what you watch, and playing media from local files, Jellyfin, or supported web players.
+</p>
 
-## Install
+## Inside Nightframe
 
-Nightframe requires Windows 10 version 1809 or newer, or Windows 11, on x64, an internet connection, a [TMDB account](https://www.themoviedb.org/signup), and [Microsoft Edge WebView2 Evergreen](https://developer.microsoft.com/microsoft-edge/webview2/). Setup includes the .NET and Windows App SDK runtimes and installs for your Windows account.
+<a href="docs/readme/catalog.jpg"><img src="docs/readme/catalog.jpg" width="1215" alt="Nightframe’s New &amp; Popular screen showing Trending this week and Now playing poster shelves"></a>
 
-1. Create a TMDB account and verify your email.
-2. Sign in and open [TMDB account settings → API](https://www.themoviedb.org/settings/api). Under **Request an API Key**, request **Developer** access for personal, non-commercial use and complete the form. See [TMDB’s getting started guide](https://developer.themoviedb.org/docs/getting-started).
-3. Copy **API Key (v3 auth)** or **API Read Access Token** from the API page.
-4. Run setup, paste the credential in the masked field, and choose **Verify and continue**. The **TMDB key guide** button opens these instructions in a separate window.
-5. Choose an install folder and optional shortcuts. Setup saves the verified credential in Windows Credential Manager. In Nightframe, **Settings → TMDB and cache** shows the saved value in the masked field and lets you replace it.
+*New & Popular puts trending releases, now-playing films, and series on air in one place.*
+
+| Explore collections | Open a title |
+| --- | --- |
+| [![Nightframe’s collection grid with Marvel, DC, Star Wars, and other franchises](docs/readme/collections.jpg)](docs/readme/collections.jpg) | [![Nightframe’s series details for Tantara, with backdrop, poster, synopsis, cast, and trailer button](docs/readme/details.jpg)](docs/readme/details.jpg) |
+| Launch a collection from Search to browse its films in order. | See the artwork and synopsis as the panel opens, then explore trailers, episodes, and related titles. |
 
 ## Features
 
-| Area | What you can do |
-| --- | --- |
-| **Browse** | Explore Home, Series, Films, and New & Popular. Home has a rotating hero that crossfades between titles. Open any shelf as an animated full page. Films and Series offer top-rated, action, sci-fi, Korean, Japanese, Chinese, British, period, crime, and anime shelves, plus binge-worthy TV where applicable. Set shelf visibility in Settings. |
-| **Search** | Open animated, full-window search with a collection grid or search TMDB movies and series. Filter title results by format, genre, release year, and rating. Select a featured franchise or search for Marvel, MCU, DC, DCU, or DCEU to open theatrical release-order guides. |
-| **Title details** | View TMDB posters, banners, synopsis, cast, ratings, and related films in release order. Choose a series season and switch its episodes between list and grid. Open a trailer in the title banner or enable optional muted previews. |
-| **My Nightframe** | Save titles to My List. Continue Watching and Watch History remember playback positions across restarts. Start over, mark titles watched, or remove history entries. Jump to the next available episode or season. |
-| **Player** | Watch in WebView2 with Vidora, VidSrc, and VidRift. Choose a provider and remember that choice per title. Provider failover seeks to a saved position only when the episode or film, measured runtime, and direct media asset match. Provider availability and embedded controls vary by title. |
-| **Personal media** | Open local video files, or sign into Jellyfin to search and play its movie and episode libraries. Personal media uses Windows playback, with seek previews from local video frames or Jellyfin trickplay images. |
-| **Skip markers** | Show Skip Intro and Skip Credits when a marker from SkipDB or TheIntroDB matches the measured duration. Choose either source, use both in Auto, or turn markers off. Playback diagnostics show the source and match information. |
-| **Personal skip markers** | Use the media segments provided by Jellyfin. For local files, analyze named chapters and possible credits transitions, or compare two episodes for a recurring intro. Review suggestions before saving them for that file. |
-| **Captions and replay** | Load an SRT or WebVTT file, adjust timing in 250 ms steps, and save the subtitle preference for that title. Replay the last ten seconds with temporary captions when a track is available. |
-| **Subtitle alignment** | Automatically align a subtitle for a local video using ffsubsync and FFmpeg. Choose whether to use the aligned copy after analysis. |
-| **Playback extras** | Read the title synopsis on pause, compare measured versions in Editions, navigate stream chapters or local WebVTT chapters, and see chapter thumbnails when available. Use fullscreen with the built-in video controls, the always-on-top mini player, or keyboard shortcuts. |
-| **Interface and cache** | The splash stays up while Home loads. After Home is visible, Series, Films, and New & Popular preload catalog data, posters, and banners in the background. The first screen’s artwork is prepared in memory, and the disk cache keeps artwork and catalog snapshots for future launches. Catalog snapshots refresh every 24 hours. Use **Reload Cache** to refresh the shared cache manually. |
-| **Context menus** | Choose **Refresh Page** to reload the current browsing view. Right-click title cards for details, playback and library actions. Watch History adds watched status and removal. Search, text fields, Settings, playback, and trailers present their own actions. |
-| **Setup and updates** | Themed per-user setup with TMDB verification, optional shortcuts, and uninstall support. Nightframe checks GitHub once every 24 hours and on demand from **Settings → Nightframe updates**. Downloads can be paused and resumed, and interrupted transfers retry from the saved bytes when GitHub supports resuming. Nightframe verifies SHA-256, saves your watch position, closes for the themed updater, and reopens when setup finishes. |
+### Discover and organize
 
-**Player shortcuts** · Space play/pause · ←/→ seek 10 seconds · R replay with captions · F fullscreen · M mini player · C subtitles
+- **Home and catalog** feature a rotating hero and horizontal, scrollable shelves. Open any shelf as a full page. Films and Series include configurable rows for top-rated titles, action, sci-fi, Korean, Japanese, Chinese, British, period, crime, anime, and binge-worthy TV where applicable.
+- **Search and collections** cover TMDB films and series, with filters for format, genre, year, and rating. Browse franchise collections or open the Marvel and DC theatrical release guides.
+- **Movie and series details** show posters, backdrops, synopsis, ratings, cast, trailers, and connected films in release order. Titles outside a collection show similar recommendations. Choose a season and switch episodes between list and grid.
+- **My Nightframe** keeps My List, Continue Watching, and Watch History. Playback position survives restarts. Start over, mark a title watched, remove it from history, or continue to the next available episode.
 
-## Set up integrations
+### Play and personalize
 
-To connect Jellyfin, open **Settings → Personal media**, add the server’s base URL and sign in. The **Personal media** tab has a local file picker and a Jellyfin browser. Direct playback uses codecs available on Windows. Jellyfin needs trickplay images or media segments generated on its server to provide those features.
+- **Web playback** runs in WebView2 with Vidora, VidSrc, and VidRift. Nightframe remembers your preferred provider per title. Automatic failover resumes only when the title or episode, measured runtime, and direct media asset match. Availability and controls depend on the provider.
+- **Personal playback** opens local video files and streams movies or episodes from Jellyfin. Scrub with thumbnails generated from local video frames or supplied by Jellyfin trickplay.
+- **Playback tools** include fullscreen, an always-on-top mini player, a poster and synopsis on pause, edition comparison, chapter navigation and thumbnails where available, and playback diagnostics. Load WebVTT chapters for local playback.
+- **Subtitles** support SRT and WebVTT, timing adjustments in 250 ms steps, saved per-title preferences, automatic alignment for supported local media, and a 10-second replay with temporary captions when a track is available.
+- **Skip Intro and Skip Credits** use SkipDB or TheIntroDB when marker timing matches the measured duration. Personal media can use Jellyfin media segments, named local chapters, or locally detected intro and credit candidates you can review before saving.
 
-Local video thumbnails are built in. Subtitle alignment needs [ffsubsync](https://ffsubsync.readthedocs.io/en/latest/installation.html) plus [FFmpeg and ffprobe](https://ffmpeg.org/download.html#build-windows). Local marker analysis uses FFmpeg and reads named chapters when ffprobe is available. Use tools already on PATH or select their executables in **Settings → Personal media**.
+**Player shortcuts** · Space play or pause · ← / → seek 10 seconds · R replay with captions · F fullscreen · M mini player · C subtitles
 
+### Make it yours
+
+- **Interface** includes themed WinUI controls, animated Lucide icons, artwork placeholders, and a category-based Settings page. Control shelf visibility, horizontal mouse-wheel scrolling, hero rotation, trailer previews, and other playback preferences.
+- **Cache** keeps catalog snapshots and artwork across restarts. Home loads before the splash fades, then Series, Films, and New & Popular preload in the background. Right-click and choose **Refresh Page** to reload the current view, or use **Reload Cache** for the shared cache.
+- **Updates** check GitHub every 24 hours and on demand. Downloads support pause, resume, and automatic retries. Nightframe verifies the setup’s SHA-256 digest, saves your playback position, closes for the themed updater, and reopens when setup finishes.
+
+## Install
+
+Nightframe requires Windows 10 version 1809 or later, or Windows 11, on x64, plus an internet connection and [Microsoft Edge WebView2 Evergreen](https://developer.microsoft.com/microsoft-edge/webview2/). The installer includes the .NET and Windows App SDK runtimes.
+
+1. Create a [TMDB account](https://www.themoviedb.org/signup) and verify your email.
+2. Open [TMDB account settings → API](https://www.themoviedb.org/settings/api), request Developer access for personal use, and copy the **API Key (v3 auth)** or **API Read Access Token**. See [TMDB’s getting started guide](https://developer.themoviedb.org/docs/getting-started).
+3. Open [Nightframe Setup](https://github.com/solah438-hub/Nightframe/releases/latest/download/Nightframe-Setup-x64.exe), paste your credential into the masked field, and select **Verify and continue**. **TMDB key guide** opens the instructions inside setup.
+4. Choose the install folder and shortcuts. Setup saves the verified credential in Windows Credential Manager. You can change it in **Settings → TMDB and cache**.
+
+To check for an update before the next automatic check, go to **Settings → Nightframe updates**.
+
+## Personal media setup
+
+- **Jellyfin** · Go to **Settings → Personal media**, enter your server’s base URL, and sign in. Browse from the **Personal media** tab. For trickplay and media segments, generate those on your server.
+- **Local files** · Select **Open video file** from **Personal media**. Playback uses the codecs available on Windows. Local scrub previews are built in.
+- **Subtitle alignment and analysis** · Install [ffsubsync](https://ffsubsync.readthedocs.io/en/latest/installation.html) and [FFmpeg with ffprobe](https://ffmpeg.org/download.html#build-windows). Use tools already on PATH or select their executables under **Settings → Personal media**. Intro and credits analysis uses FFmpeg and reads named chapters when ffprobe is available.
 
 ## Build from source
 
-Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) and open PowerShell 7 on Windows. Run these from the checkout.
+Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) and use PowerShell 7 on Windows. From the repository root, run either command.
 
 ```powershell
 ./run.ps1
 ./installer/Build.ps1
 ```
 
-The build accepts a project-local SDK at `.tools/dotnet` or the SDK on PATH. Setup is written to `artifacts/Nightframe-Setup-x64.exe`. A development build can also use `TMDB_API_KEY` or `TMDB_READ_TOKEN` from its process environment.
+The scripts use a project-local SDK at `.tools/dotnet` or the SDK on PATH. The setup artifact is written to `artifacts/Nightframe-Setup-x64.exe`. Development builds can read `TMDB_API_KEY` or `TMDB_READ_TOKEN` from the process environment.
 
-To publish an update, bump `Version` in `Streamer.csproj` and push to `main`. The release workflow builds and uploads the setup asset before it publishes the matching stable `vMAJOR.MINOR.PATCH` release. You can also run the workflow manually from the Actions tab.
+To publish an update, bump `Version` in `Streamer.csproj` and push to `main`. The [release workflow](.github/workflows/release.yml) checks contrast, builds setup, and uploads it before publishing the matching stable tag. See [feature research](docs/feature-research.md) for potential integrations.
 
-This product uses the TMDB API but is not endorsed or certified by TMDB. Catalog information and artwork come from [The Movie Database](https://www.themoviedb.org/). Playback comes from external providers. Use sources you have permission to stream.
+## Credits
 
-Nightframe uses [Lucide icons](https://lucide.dev/license) with WinUI motion adapted from [Animate UI](https://animate-ui.com/docs/icons/lucide-icons). See [feature research](docs/feature-research.md) for potential integrations. Run `./tools/CheckContrast.ps1` after changing theme colors. The release workflow checks text contrast, focus indicators, and button states.
+This product uses the TMDB API but is not endorsed or certified by TMDB. Catalog information and artwork come from [The Movie Database](https://www.themoviedb.org/). Use playback sources you have permission to stream.
+
+Nightframe uses [Lucide icons](https://lucide.dev/license) with WinUI motion adapted from [Animate UI](https://animate-ui.com/docs/icons/lucide-icons).
