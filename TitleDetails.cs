@@ -12,6 +12,7 @@ public sealed partial class MainWindow
     private int detailRevision;
     private bool dismissingDetails;
     private Storyboard? detailTransition;
+    private TaskCompletionSource? detailAnimation;
     private double? seasonScrollAnchor;
     private bool restoringSeasonScroll;
     private Episode[] loadedEpisodes = [];
@@ -55,7 +56,7 @@ public sealed partial class MainWindow
         detailTrailer = null;
         detailRevision++;
         dismissingDetails = false;
-        detailTransition?.Stop();
+        StopDetailAnimation();
         detailWork?.Cancel();
         detailWork?.Dispose();
         detailWork = null;
@@ -68,6 +69,8 @@ public sealed partial class MainWindow
         detailResume = null;
         loadedEpisodes = [];
         DetailOverlay.Visibility = Visibility.Collapsed;
+        DetailBackdrop.Tag = DetailPoster.Tag = null;
+        DetailBackdrop.Source = DetailPoster.Source = null;
         DetailSheet.IsHitTestVisible = true;
         SetSkeleton(DetailLoading, null);
         DetailScroll.Visibility = Visibility.Visible;
@@ -87,24 +90,40 @@ public sealed partial class MainWindow
 
     private Task AnimateDetailsAsync(bool opening)
     {
-        detailTransition?.Stop();
+        var transform = (TranslateTransform)DetailSheet.RenderTransform;
+        var opacity = DetailOverlay.Opacity;
+        var offset = transform.Y;
+        StopDetailAnimation();
         if (!MotionEnabled) return Task.CompletedTask;
-        var duration = TimeSpan.FromMilliseconds(opening ? 260 : 175);
-        var fade = new DoubleAnimation { From = opening ? 0 : 1, To = opening ? 1 : 0, Duration = duration };
+        var duration = TimeSpan.FromMilliseconds(opening ? 280 : 175);
+        var fade = new DoubleAnimation
+        {
+            From = opening ? 0 : opacity, To = opening ? 1 : 0, Duration = duration,
+            EasingFunction = new CubicEase { EasingMode = opening ? EasingMode.EaseOut : EasingMode.EaseIn }
+        };
         var slide = new DoubleAnimation
         {
-            From = opening ? 20 : 0, To = opening ? 0 : 14, Duration = duration,
+            From = opening ? 18 : offset, To = opening ? 0 : 14, Duration = duration,
             EasingFunction = new CubicEase { EasingMode = opening ? EasingMode.EaseOut : EasingMode.EaseIn }
         };
         Storyboard.SetTarget(fade, DetailOverlay);
         Storyboard.SetTargetProperty(fade, "Opacity");
-        Storyboard.SetTarget(slide, (TranslateTransform)DetailSheet.RenderTransform);
+        Storyboard.SetTarget(slide, transform);
         Storyboard.SetTargetProperty(slide, "Y");
         var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        detailAnimation = done;
         detailTransition = new Storyboard { Children = { fade, slide } };
         detailTransition.Completed += (_, _) => done.TrySetResult();
         detailTransition.Begin();
         return done.Task;
+    }
+
+    private void StopDetailAnimation()
+    {
+        detailTransition?.Stop();
+        detailTransition = null;
+        detailAnimation?.TrySetResult();
+        detailAnimation = null;
     }
 
     private async Task ShowMovieAsync(Movie title, WatchProgress? progress = null)
@@ -121,16 +140,21 @@ public sealed partial class MainWindow
         selected = title;
         detailWork = new CancellationTokenSource();
         var cancellation = detailWork.Token;
-        DetailOverlay.Visibility = Visibility.Visible;
-        Navigation.IsHitTestVisible = false;
-        CatalogView.IsHitTestVisible = false;
-        DetailScroll.ChangeView(null, 0, null, true);
         DetailStatus.Text = "";
         EpisodeRows.Children.Clear();
         CollectionShelves.Children.Clear();
         EpisodeRows.MinHeight = 0;
         SeasonPicker.ItemsSource = null;
         RenderDetails(title);
+        var artwork = Task.WhenAll(SetArtworkAsync(DetailBackdrop, title.BackdropUri),
+            SetArtworkAsync(DetailPoster, title.PosterUri));
+        if (!artwork.IsCompleted) await Task.WhenAny(artwork, Task.Delay(150, cancellation));
+        if (cancellation.IsCancellationRequested) return;
+
+        DetailOverlay.Visibility = Visibility.Visible;
+        Navigation.IsHitTestVisible = false;
+        CatalogView.IsHitTestVisible = false;
+        DetailScroll.ChangeView(null, 0, null, true);
         _ = AnimateDetailsAsync(opening: true);
         if (!catalog.IsConnected)
         {
@@ -140,12 +164,14 @@ public sealed partial class MainWindow
 
         try
         {
-            SetSkeleton(DetailLoading, SkeletonLayout.Detail);
-            DetailScroll.Visibility = Visibility.Collapsed;
-            var details = await Skeletons.WithMinimumAsync(catalog.DetailsAsync(title, cancellation), cancellation);
+            var lookup = catalog.DetailsAsync(title, cancellation);
+            if (!lookup.IsCompleted) SetSkeleton(DetailLoading, SkeletonLayout.Detail);
+            var details = await lookup;
             if (cancellation.IsCancellationRequested) return;
             selected = details;
             RenderDetails(details);
+            if (title.BackdropUri is null) SetArtwork(DetailBackdrop, details.BackdropUri);
+            if (title.PosterUri is null) SetArtwork(DetailPoster, details.PosterUri);
             _ = LoadConnectedMoviesAsync(details, cancellation);
             if (details.IsSeries && details.Seasons is { Length: > 0 } seasons)
             {
@@ -161,8 +187,6 @@ public sealed partial class MainWindow
             if (!cancellation.IsCancellationRequested)
             {
                 SetSkeleton(DetailLoading, null);
-                DetailScroll.Visibility = Visibility.Visible;
-                FadeIn(DetailScroll, .58);
                 if (settings.AutoTrailer && detailTrailer is not null) _ = OpenTrailerAsync(true);
             }
         }
@@ -171,8 +195,6 @@ public sealed partial class MainWindow
     private void RenderDetails(Movie title)
     {
         SetDetailTrailer(title);
-        SetArtwork(DetailBackdrop, title.BackdropUri);
-        SetArtwork(DetailPoster, title.PosterUri);
         DetailTitle.Text = title.Title;
         DetailMeta.Text = TitleMeta(title);
         DetailTagline.Text = title.Tagline ?? "";

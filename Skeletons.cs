@@ -27,8 +27,7 @@ internal static class Skeletons
             SkeletonLayout.Search => new StackPanel { Spacing = 16, Children = { Block(230, 22, true), Posters(), Posters() } },
             SkeletonLayout.Detail => new StackPanel
             {
-                Padding = new Thickness(24), Spacing = 16,
-                Children = { Banner(200), DetailHeader(), Block(420, 13, true), Block(320, 13, true) }
+                Spacing = 10, Children = { Block(320, 13, true), Block(225, 11, true) }
             },
             SkeletonLayout.Episodes => new StackPanel { Spacing = 10, Children = { Episode(), Episode(), Episode() } },
             _ => new Grid
@@ -94,16 +93,6 @@ internal static class Skeletons
             VerticalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled
         };
     }
-
-    private static StackPanel DetailHeader() => new()
-    {
-        Orientation = Orientation.Horizontal, Spacing = 15,
-        Children =
-        {
-            Block(98, 141),
-            new StackPanel { Spacing = 12, Children = { Block(192, 25, true), Block(130, 12, true), Block(112, 29, true) } }
-        }
-    };
 
     private static StackPanel Episode() => new()
     {

@@ -112,7 +112,7 @@ public sealed partial class MainWindow
         var shelves = page.Shelves.Where(shelf => shelf.Titles.Length > 0).ToArray();
         var firstScreen = shelves.Take(2).SelectMany(shelf => shelf.Titles.Take(columns)).ToArray();
         var decoded = firstScreen.Select(title => title.PosterUri)
-            .Concat(firstScreen.Take(3).Select(title => title.BackdropUri))
+            .Concat(firstScreen.Take(columns).Select(title => title.BackdropUri))
             .OfType<string>().Distinct().ToArray();
         foreach (var uri in decoded)
         {
@@ -136,6 +136,7 @@ public sealed partial class MainWindow
 
     private async Task WarmOneArtworkAsync(Func<Task> load, CancellationToken token)
     {
+        while (downloadingUpdate) await Task.Delay(500, token).ConfigureAwait(false);
         await artworkPreloadSlots.WaitAsync(token).ConfigureAwait(false);
         try { await load().ConfigureAwait(false); }
         catch (Exception ex) when (ex is HttpRequestException or IOException or UnauthorizedAccessException or

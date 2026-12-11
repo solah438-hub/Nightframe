@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 using System.Reflection;
 using Microsoft.Win32;
 
@@ -107,6 +108,7 @@ internal static class InstallEngine
             }
         }
         finally { DeleteStaging(stage); }
+        if (existed) progress("Cleaning up the previous version", 95);
         DeleteStaging(backup);
 
         if (register)
@@ -134,7 +136,7 @@ internal static class InstallEngine
         {
             using (app)
             {
-                if (!app.HasExited && app.ProcessName == "Streamer" && !app.WaitForExit(30000))
+                if (!app.HasExited && app.ProcessName == "Streamer" && !app.WaitForExit(15000))
                     throw new IOException("Nightframe is still running. Close it, then try the update again.");
             }
         }
@@ -172,7 +174,11 @@ internal static class InstallEngine
             using (var zip = new ZipArchive(archive, ZipArchiveMode.Read))
             {
                 var prefix = target.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-                var done = 0;
+                var total = Math.Max(1L, zip.Entries.Sum(entry => entry.Length));
+                var done = 0L;
+                var buffer = new byte[256 * 1024];
+                var clock = Stopwatch.StartNew();
+                progress("Installing Nightframe", 5);
                 foreach (var entry in zip.Entries)
                 {
                     var output = Path.GetFullPath(Path.Combine(target, entry.FullName));
@@ -183,10 +189,18 @@ internal static class InstallEngine
                     {
                         Directory.CreateDirectory(Path.GetDirectoryName(output));
                         using (var input = entry.Open())
-                        using (var file = new FileStream(output, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                            input.CopyTo(file);
+                        using (var file = new FileStream(output, FileMode.CreateNew, FileAccess.Write, FileShare.None, buffer.Length))
+                        {
+                            for (var count = input.Read(buffer, 0, buffer.Length); count > 0; count = input.Read(buffer, 0, buffer.Length))
+                            {
+                                file.Write(buffer, 0, count);
+                                done += count;
+                                if (clock.ElapsedMilliseconds < 150) continue;
+                                progress("Installing Nightframe", 5 + 84d * done / total);
+                                clock.Restart();
+                            }
+                        }
                     }
-                    if (++done % 7 == 0) progress("Installing Nightframe", 5 + 84d * done / zip.Entries.Count);
                 }
             }
         }

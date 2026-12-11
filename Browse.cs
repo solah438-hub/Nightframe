@@ -663,9 +663,9 @@ public sealed partial class MainWindow
             Children = { Heading(name), new TextBlock { Text = message, Foreground = new SolidColorBrush(Colors.Silver), TextWrapping = TextWrapping.Wrap } }
         });
 
-    private void FadeIn(UIElement element, double from)
+    private Storyboard? FadeIn(UIElement element, double from)
     {
-        if (!MotionEnabled) return;
+        if (!MotionEnabled) return null;
         var animation = new DoubleAnimation
         {
             From = from, To = 1, Duration = TimeSpan.FromMilliseconds(260),
@@ -673,7 +673,9 @@ public sealed partial class MainWindow
         };
         Storyboard.SetTarget(animation, element);
         Storyboard.SetTargetProperty(animation, "Opacity");
-        new Storyboard { Children = { animation } }.Begin();
+        var storyboard = new Storyboard { Children = { animation } };
+        storyboard.Begin();
+        return storyboard;
     }
 
     private static Brush ArtworkPlaceholder { get; } = new LinearGradientBrush
@@ -687,10 +689,19 @@ public sealed partial class MainWindow
         }
     };
 
-    private async void SetArtwork(Image image, string? uri)
+    private void SetArtwork(Image image, string? uri) => _ = SetArtworkAsync(image, uri);
+    private sealed record ArtworkRequest(int Epoch, string? Uri);
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Image, Storyboard> artworkFades = new();
+
+    private async Task SetArtworkAsync(Image image, string? uri)
     {
-        var request = $"{NightframeCache.Epoch}|{uri}";
+        var request = new ArtworkRequest(NightframeCache.Epoch, uri);
         if (Equals(image.Tag, request)) return;
+        if (artworkFades.TryGetValue(image, out var previous))
+        {
+            previous.Stop();
+            artworkFades.Remove(image);
+        }
         image.Tag = request;
         image.Opacity = 0;
         image.Source = null;
@@ -700,14 +711,14 @@ public sealed partial class MainWindow
             var job = LoadArtworkAsync(uri);
             var alreadyDecoded = job.IsCompletedSuccessfully;
             var bitmap = await job;
-            if (!Equals(image.Tag, request)) return;
+            if (!ReferenceEquals(image.Tag, request)) return;
             image.Source = bitmap;
             image.Opacity = 1;
-            if (!alreadyDecoded) FadeIn(image, 0);
+            if (!alreadyDecoded && FadeIn(image, 0) is { } fade) artworkFades.Add(image, fade);
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException or System.Runtime.InteropServices.COMException)
         {
-            if (Equals(image.Tag, request)) image.Tag = null;
+            if (ReferenceEquals(image.Tag, request)) image.Tag = null;
         }
     }
 

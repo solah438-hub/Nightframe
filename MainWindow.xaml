@@ -248,6 +248,7 @@
                                 <TextBlock x:Name="DetailOverview" TextWrapping="Wrap" FontSize="15"/>
                                 <TextBlock x:Name="DetailCast" TextWrapping="Wrap" Foreground="#B9C9C6"/>
                                 <TextBlock x:Name="DetailStatus" TextWrapping="Wrap" Foreground="#EBC282"/>
+                                <ContentControl x:Name="DetailLoading" HorizontalContentAlignment="Stretch" Visibility="Collapsed"/>
                                 <StackPanel x:Name="EpisodeSection" Spacing="12" Visibility="Collapsed">
                                     <TextBlock Text="Episodes" FontSize="23" FontWeight="SemiBold"/>
                                     <StackPanel Orientation="Horizontal" Spacing="10">
@@ -266,8 +267,6 @@
                             </StackPanel>
                         </StackPanel>
                     </ScrollViewer>
-                    <ContentControl x:Name="DetailLoading" HorizontalContentAlignment="Stretch"
-                                    VerticalContentAlignment="Top" Visibility="Collapsed"/>
                     <Button Click="CloseDetailClicked" HorizontalAlignment="Right" VerticalAlignment="Top"
                             Margin="13" AutomationProperties.Name="Close details"><FontIcon Glyph="{StaticResource IconX}" FontSize="16"/></Button>
                 </Grid>

@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Reflection;
-using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -20,10 +19,13 @@ public sealed partial class MainWindow
     private SavedUpdateCheck updateCheckState = new(DateTimeOffset.MinValue, null);
     private string UpdateCheckFile => Path.Combine(stateDirectory, "update-check.json");
     private NightframeRelease? availableUpdate;
-    private bool checkingUpdates, downloadingUpdate;
+    private bool checkingUpdates;
+    private volatile bool downloadingUpdate;
+    private CancellationTokenSource? updateDownload;
+    private double updatePercent;
     private string updateStatus = "Check GitHub for the latest stable release.";
     private TextBlock? updateLabel;
-    private Button? checkUpdateButton, installUpdateButton;
+    private Button? checkUpdateButton, installUpdateButton, pauseUpdateButton;
     private ProgressBar? updateProgress;
 
     private bool SetupManaged => File.Exists(Path.Combine(AppContext.BaseDirectory, ".nightframe-install"));
@@ -42,6 +44,9 @@ public sealed partial class MainWindow
         installUpdateButton = new Button { Content = "Download and install" };
         installUpdateButton.Click += async (_, _) => await DownloadUpdateAsync();
         panel.Children.Add(installUpdateButton);
+        pauseUpdateButton = new Button { Content = "Pause download" };
+        pauseUpdateButton.Click += (_, _) => updateDownload?.Cancel();
+        panel.Children.Add(pauseUpdateButton);
         panel.Children.Add(new HyperlinkButton { Content = "Nightframe releases", NavigateUri = new Uri($"https://github.com/{ReleaseRepository}/releases") });
         RenderUpdateState();
     }
@@ -55,7 +60,13 @@ public sealed partial class MainWindow
             installUpdateButton.Visibility = availableUpdate is not null && SetupManaged ? Visibility.Visible : Visibility.Collapsed;
             installUpdateButton.IsEnabled = !checkingUpdates && !downloadingUpdate;
         }
-        if (updateProgress is not null) updateProgress.Visibility = downloadingUpdate ? Visibility.Visible : Visibility.Collapsed;
+        if (pauseUpdateButton is not null)
+            pauseUpdateButton.Visibility = downloadingUpdate ? Visibility.Visible : Visibility.Collapsed;
+        if (updateProgress is not null)
+        {
+            updateProgress.Value = updatePercent;
+            updateProgress.Visibility = downloadingUpdate ? Visibility.Visible : Visibility.Collapsed;
+        }
         var settingsName = availableUpdate is null ? "Settings" : $"Settings · Nightframe {availableUpdate.Version} available";
         ToolTipService.SetToolTip(SettingsButton, settingsName);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(SettingsButton, settingsName);
@@ -86,13 +97,13 @@ public sealed partial class MainWindow
         if (checkingUpdates || downloadingUpdate) return;
         var now = DateTimeOffset.UtcNow;
         if (automatic && updateCheckState.CheckedAt <= now && now - updateCheckState.CheckedAt < UpdateCheckInterval) return;
-        RemoveOldUpdateDownloads();
         updateCheckState = updateCheckState with { CheckedAt = now };
         checkingUpdates = true;
         updateStatus = "Checking GitHub for updates…";
         RenderUpdateState();
         try
         {
+            _ = Task.Run(RemoveOldUpdateDownloads);
             using var request = new HttpRequestMessage(HttpMethod.Get, $"https://api.github.com/repos/{ReleaseRepository}/releases/latest");
             request.Headers.UserAgent.ParseAdd($"Nightframe/{AppVersion}");
             request.Headers.Accept.ParseAdd("application/vnd.github+json");
@@ -111,11 +122,12 @@ public sealed partial class MainWindow
             updateCheckState = updateCheckState with { GitHubRelease = payload };
             updateStatus = ReleaseStatus();
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException or KeyNotFoundException or IOException)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException or
+            KeyNotFoundException or IOException or InvalidDataException)
         {
-            availableUpdate = null;
             updateStatus = ex is InvalidDataException ? "GitHub’s latest release is missing a verifiable Nightframe setup file."
-                : "Couldn’t check GitHub for updates. Try again later.";
+                : availableUpdate is null ? "Couldn’t check GitHub for updates. Try again later."
+                : $"Couldn’t reach GitHub. You can still install the last update found, Nightframe {availableUpdate.Version}.";
         }
         finally
         {
@@ -139,12 +151,25 @@ public sealed partial class MainWindow
         {
             foreach (var folder in new DirectoryInfo(root).EnumerateDirectories())
             {
-                if (!Guid.TryParseExact(folder.Name, "N", out _) ||
-                    (folder.Attributes & FileAttributes.ReparsePoint) != 0 ||
-                    folder.LastWriteTimeUtc > DateTime.UtcNow.AddDays(-1)) continue;
+                var legacy = Guid.TryParseExact(folder.Name, "N", out _);
+                var parts = folder.Name.Split('-', 2);
+                var transfer = parts.Length == 2 && Version.TryParse(parts[0], out _) &&
+                    parts[1].Length == 64 && parts[1].All(Uri.IsHexDigit);
+                if ((!legacy && !transfer) || (folder.Attributes & FileAttributes.ReparsePoint) != 0 ||
+                    folder.LastWriteTimeUtc > DateTime.UtcNow.AddDays(legacy ? -1 : -7)) continue;
                 try
                 {
-                    File.Delete(Path.Combine(folder.FullName, SetupAsset));
+                    var setup = Path.Combine(folder.FullName, SetupAsset);
+                    if (transfer)
+                    {
+                        using (new FileStream(setup + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+                        {
+                            File.Delete(setup + ".part");
+                            File.Delete(setup);
+                        }
+                        File.Delete(setup + ".lock");
+                    }
+                    else File.Delete(setup);
                     folder.Delete();
                 }
                 catch (IOException) { }
@@ -179,59 +204,71 @@ public sealed partial class MainWindow
     {
         if (checkingUpdates || downloadingUpdate || !SetupManaged || availableUpdate is not { } release) return;
         downloadingUpdate = true;
+        updatePercent = 0;
         updateStatus = $"Downloading Nightframe {release.Version}…";
-        if (updateProgress is not null) updateProgress.Value = 0;
         RenderUpdateState();
-        var directory = Path.Combine(stateDirectory, "Updates", Guid.NewGuid().ToString("N"));
+        var directory = Path.Combine(stateDirectory, "Updates", $"{release.Version}-{release.Digest.ToLowerInvariant()}");
         var setup = Path.Combine(directory, SetupAsset);
         var handedOff = false;
-        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(20));
+        using var transfer = CancellationTokenSource.CreateLinkedTokenSource(catalogLifetime.Token);
+        updateDownload = transfer;
+        var dispatcher = Root.DispatcherQueue;
         try
         {
-            Directory.CreateDirectory(directory);
-            using var response = await ReleaseClient.GetAsync(release.Download, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
-            response.EnsureSuccessStatusCode();
-            using var input = await response.Content.ReadAsStreamAsync(timeout.Token);
-            using var digest = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-            await using (var output = new FileStream(setup, FileMode.CreateNew, FileAccess.Write, FileShare.None, 128 * 1024, true))
+            await Task.Run(() => UpdateDownload.DownloadAsync(ReleaseClient, release.Download, release.Size, release.Digest,
+                setup, ReportProgress, transfer.Token));
+            transfer.Token.ThrowIfCancellationRequested();
+            updateDownload = null;
+            updateStatus = "Opening the Nightframe updater…";
+            updatePercent = 100;
+            RenderUpdateState();
+            if (pauseUpdateButton is not null) pauseUpdateButton.Visibility = Visibility.Collapsed;
+            PersistCurrentPosition();
+            var start = new ProcessStartInfo(setup)
             {
-                var buffer = new byte[128 * 1024];
-                long written = 0;
-                while (await input.ReadAsync(buffer, timeout.Token) is var count && count > 0)
-                {
-                    written += count;
-                    if (written > release.Size) throw new InvalidDataException();
-                    await output.WriteAsync(buffer.AsMemory(0, count), timeout.Token);
-                    digest.AppendData(buffer, 0, count);
-                    if (updateProgress is not null) updateProgress.Value = 100d * written / release.Size;
-                }
-                if (written != release.Size || !Convert.ToHexString(digest.GetHashAndReset()).Equals(release.Digest, StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidDataException();
-            }
-            var start = new ProcessStartInfo(setup) { WorkingDirectory = directory };
+                UseShellExecute = false, WorkingDirectory = directory
+            };
             start.ArgumentList.Add("--update");
             start.ArgumentList.Add(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory));
             start.ArgumentList.Add(Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
-            PersistCurrentPosition();
             using var updater = Process.Start(start) ?? throw new IOException();
             handedOff = true;
             Close();
         }
-        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        catch (OperationCanceledException) when (transfer.IsCancellationRequested)
         {
-            updateStatus = ex is InvalidDataException ? "The downloaded setup failed verification. Check for updates and try again."
-                : "Couldn’t download or start the update. Try again or open the GitHub release.";
+            updateStatus = "Download paused. Choose Download and install to continue.";
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException or InvalidDataException or
+            UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            updateStatus = ex switch
+            {
+                InvalidDataException => "The downloaded setup failed verification. Check for updates and try again.",
+                _ when UpdateDownload.IsTransient(ex) => "The download stalled. Choose Download and install to resume from the saved progress.",
+                _ => "Couldn’t download or open the updater. Try again or open the GitHub release."
+            };
         }
         finally
         {
+            updateDownload = null;
             if (!handedOff)
             {
-                try { File.Delete(setup); Directory.Delete(directory); }
-                catch (IOException) { }
-                catch (UnauthorizedAccessException) { }
                 downloadingUpdate = false;
-                RenderUpdateState();
+                if (!catalogLifetime.IsCancellationRequested) RenderUpdateState();
             }
         }
+
+        void ReportProgress(UpdateDownload.Progress progress) =>
+            dispatcher.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            {
+                if (!ReferenceEquals(updateDownload, transfer) || transfer.IsCancellationRequested) return;
+                updatePercent = 100d * progress.Received / release.Size;
+                const double MiB = 1024 * 1024;
+                var activity = progress.Attempt > 1 ? "Resuming download" : "Downloading";
+                updateStatus = progress.Verifying ? "Verifying the downloaded setup…"
+                    : $"{activity} · {progress.Received / MiB:F1} of {release.Size / MiB:F1} MB";
+                RenderUpdateState();
+            });
     }
 }

@@ -286,7 +286,6 @@ internal sealed class SetupWindow : Window
             if (updateParent > 0)
             {
                 status.Text = "Reopening Nightframe…";
-                await Task.Delay(850);
                 LaunchNightframe();
                 busy = false;
                 Close();
@@ -294,7 +293,7 @@ internal sealed class SetupWindow : Window
         }
         catch (Exception ex)
         {
-            status.Text = ex is System.ComponentModel.Win32Exception && !finished
+            status.Text = ex is System.ComponentModel.Win32Exception && !finished && updateParent == 0 && !uninstall
                 ? "Windows Credential Manager could not save the TMDB credential. Try again."
                 : ex.Message;
             progress.Visibility = Visibility.Collapsed;

@@ -32,7 +32,7 @@ foreach ($required in 'Streamer.exe','coreclr.dll','Microsoft.UI.Xaml.dll','App.
 
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $archive = Join-Path $stage 'NightframePayload.zip'
-[System.IO.Compression.ZipFile]::CreateFromDirectory($PayloadDirectory, $archive, [System.IO.Compression.CompressionLevel]::Fastest, $false)
+[System.IO.Compression.ZipFile]::CreateFromDirectory($PayloadDirectory, $archive, [System.IO.Compression.CompressionLevel]::Optimal, $false)
 
 $runtime = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319'
 $csc = Join-Path $runtime 'csc.exe'
