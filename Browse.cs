@@ -62,6 +62,7 @@ public sealed partial class MainWindow
     {
         destination = label;
         refreshPage = null;
+        UpdateSearchScope();
         HomeAtmosphere.Visibility = label == Home || InSearchView ? Visibility.Visible : Visibility.Collapsed;
         UpdateNavigationTint();
         RefreshHomeMotion();
@@ -206,6 +207,17 @@ public sealed partial class MainWindow
         suggestionWork = new CancellationTokenSource();
         var token = suggestionWork.Token;
         var query = sender.Text.Trim();
+        if (destination == JellyfinPage)
+        {
+            try
+            {
+                if (query.Length > 0) await Task.Delay(350, token);
+                if (!token.IsCancellationRequested && destination == JellyfinPage && sender.Text.Trim() == query)
+                    await SubmitHeaderSearchAsync(query);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+            return;
+        }
         if (query.Length == 0)
         {
             sender.ItemsSource = null;
@@ -234,10 +246,25 @@ public sealed partial class MainWindow
         if (args.ChosenSuggestion is UniverseShortcut shortcut) { await OpenUniverseAsync(shortcut); return; }
         if (args.ChosenSuggestion is CollectionShortcut franchise) { await OpenDiscoveryCollectionAsync(franchise); return; }
         if (args.ChosenSuggestion is Movie chosen) { await ShowMovieAsync(chosen); return; }
-        await SearchCatalogAsync(args.QueryText);
+        await SubmitHeaderSearchAsync(args.QueryText);
     }
 
-    private async void SearchClicked(object sender, RoutedEventArgs args) => await SearchCatalogAsync(Search.Text);
+    private async void SearchClicked(object sender, RoutedEventArgs args)
+    {
+        suggestionWork?.Cancel();
+        await SubmitHeaderSearchAsync(Search.Text);
+    }
+
+    private Task SubmitHeaderSearchAsync(string text) => destination == JellyfinPage
+        ? searchJellyfin?.Invoke(text.Trim()) ?? Task.CompletedTask
+        : SearchCatalogAsync(text);
+
+    private void UpdateSearchScope()
+    {
+        var prompt = destination == JellyfinPage ? "Search Jellyfin" : "Search films and series";
+        Search.PlaceholderText = destination != JellyfinPage && Root.ActualWidth < 950 ? "Search" : prompt;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(Search, prompt);
+    }
 
     private async Task SearchCatalogAsync(string text, bool refresh = false, CancellationToken? inputToken = null)
     {
@@ -326,7 +353,8 @@ public sealed partial class MainWindow
         try
         {
             if (await NightframeCache.RefreshDueAsync() && warmPages)
-                await Task.WhenAll(CatalogTabs.Select(label => WarmCatalogPageAsync(label, includeArtwork: false, existingOnly: true)));
+                await Task.WhenAll(CatalogTabs.Select(label => WarmCatalogPageAsync(label, includeArtwork: false, existingOnly: true))
+                    .Append(WarmJellyfinPageAsync(refresh: true)));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

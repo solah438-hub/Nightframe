@@ -58,7 +58,7 @@ public sealed partial class MainWindow : Window
             Hero.Height = Math.Clamp(args.NewSize.Height * .52, 270, 465);
             var compactSearch = args.NewSize.Width < 950;
             Search.Width = compactSearch ? 158 : 230;
-            Search.PlaceholderText = compactSearch ? "Search" : "Search films and series";
+            UpdateSearchScope();
             NavigationScroll.MaxWidth = Math.Max(125, args.NewSize.Width - (args.NewSize.Width < 950 ? 300 : 355));
         };
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "Nightframe.ico"));

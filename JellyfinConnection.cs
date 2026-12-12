@@ -115,14 +115,29 @@ internal sealed class JellyfinConnection(string url, Guid userId, string token)
         }
     };
 
-    internal Task<ItemsResponse> ListAsync(LibraryCategory category, int offset, string query, CancellationToken ct) =>
-        GetAsync<ItemsResponse>($"Items?userId={UserId:N}&recursive=true&includeItemTypes={category}&fields=Overview&sortBy=SortName&limit=48&startIndex={offset}&searchTerm={Uri.EscapeDataString(query)}", ct);
+    internal Task<ItemsResponse> ListAsync(LibraryCategory category, int offset, string query, CancellationToken ct,
+        bool refresh = false) => BrowseAsync(
+        $"Items?userId={UserId:N}&recursive=true&includeItemTypes={category}&fields=Overview&sortBy=SortName&limit=48&startIndex={offset}&searchTerm={Uri.EscapeDataString(query)}",
+        ct, refresh, search: query.Length > 0);
 
     internal Task<ItemsResponse> SeasonsAsync(Guid series, CancellationToken ct) =>
-        GetAsync<ItemsResponse>($"Shows/{series:N}/Seasons?userId={UserId:N}&isMissing=false", ct);
+        BrowseAsync($"Shows/{series:N}/Seasons?userId={UserId:N}&isMissing=false", ct);
 
     internal Task<ItemsResponse> EpisodesAsync(Guid series, Guid season, CancellationToken ct) =>
-        GetAsync<ItemsResponse>($"Shows/{series:N}/Episodes?userId={UserId:N}&seasonId={season:N}&isMissing=false&fields=Overview", ct);
+        BrowseAsync($"Shows/{series:N}/Episodes?userId={UserId:N}&seasonId={season:N}&isMissing=false&fields=Overview", ct);
+
+    private async Task<ItemsResponse> BrowseAsync(string path, CancellationToken ct, bool refresh = false, bool search = false)
+    {
+        var key = (search ? "search/" : "") + $"jellyfin/{Url}/{UserId:N}/{path}";
+        var bytes = await NightframeCache.MetadataAsync(key, async () =>
+        {
+            // Share the fetch across views while each caller can cancel its own wait.
+            var page = await GetAsync<ItemsResponse>(path, CancellationToken.None).ConfigureAwait(false);
+            return JsonSerializer.SerializeToUtf8Bytes(page, Json);
+        }, ct, refresh).ConfigureAwait(false);
+        return JsonSerializer.Deserialize<ItemsResponse>(bytes, Json)
+            ?? throw new InvalidDataException("Jellyfin returned an empty library response.");
+    }
 
     internal Task<Item> ItemAsync(Guid item, CancellationToken ct) =>
         GetAsync<Item>($"Items/{item:N}?userId={UserId:N}", ct);

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Windows.Storage;
 using Windows.Storage.Pickers;
 
@@ -11,9 +12,7 @@ public sealed partial class MainWindow
     private const string PersonalPage = "Personal media";
     private const string JellyfinPage = "Jellyfin";
     private JellyfinConnection? jellyfin;
-    private JellyfinConnection? preloadedServer;
-    private readonly Dictionary<JellyfinConnection.LibraryCategory,
-        (DateTimeOffset Requested, Task<JellyfinConnection.ItemsResponse> Page)> preloadedLibrary = [];
+    private Func<string, Task>? searchJellyfin;
     private Action? redrawPersonalHistory;
     private sealed record JellyfinAccount(string Url, Guid UserId, string Token);
     private static readonly string[] VideoExtensions = [".mp4", ".m4v", ".mkv", ".mov", ".wmv", ".avi", ".webm", ".ts"];
@@ -73,31 +72,16 @@ public sealed partial class MainWindow
         { SetStatus("Nightframe couldn’t open that video file."); }
     }
 
-    private Task<JellyfinConnection.ItemsResponse> GetPersonalLibraryAsync(JellyfinConnection server,
-        JellyfinConnection.LibraryCategory category)
-    {
-        if (!ReferenceEquals(server, preloadedServer))
-        {
-            preloadedLibrary.Clear();
-            preloadedServer = server;
-        }
-        var now = DateTimeOffset.UtcNow;
-        if (preloadedLibrary.TryGetValue(category, out var saved) && !saved.Page.IsCanceled && !saved.Page.IsFaulted &&
-            now - saved.Requested < TimeSpan.FromMinutes(15)) return saved.Page;
-        var page = server.ListAsync(category, 0, "", catalogLifetime.Token);
-        preloadedLibrary[category] = (now, page);
-        return page;
-    }
-
     private void UpdateJellyfinNavigation() =>
         JellyfinNavigation.Visibility = Jellyfin() is null ? Visibility.Collapsed : Visibility.Visible;
 
-    private async Task WarmJellyfinPageAsync()
+    private async Task WarmJellyfinPageAsync(bool refresh = false)
     {
         if (catalogLifetime.IsCancellationRequested || Jellyfin() is not { } server) return;
-        try { await Task.WhenAll(GetPersonalLibraryAsync(server, JellyfinConnection.LibraryCategory.Movie),
-            GetPersonalLibraryAsync(server, JellyfinConnection.LibraryCategory.Series)); }
-        catch (Exception ex) when (ex is HttpRequestException or JsonException or IOException or OperationCanceledException) { }
+        var ct = catalogLifetime.Token;
+        try { await Task.WhenAll(server.ListAsync(JellyfinConnection.LibraryCategory.Movie, 0, "", ct, refresh),
+            server.ListAsync(JellyfinConnection.LibraryCategory.Series, 0, "", ct, refresh)); }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or IOException or InvalidDataException or OperationCanceledException) { }
     }
 
     private void OpenPersonalPage(CancellationToken ct)
@@ -142,20 +126,18 @@ public sealed partial class MainWindow
 
     private async Task OpenJellyfinPageAsync(JellyfinConnection server, CancellationToken ct, bool refresh)
     {
-        if (refresh) preloadedLibrary.Clear();
-        Shelves.Children.Add(Heading(JellyfinPage));
         var jellyfinPanel = new StackPanel { Spacing = 14 };
         Shelves.Children.Add(jellyfinPanel);
-        var films = new SelectorBarItem { Text = "Movies" };
-        var shows = new SelectorBarItem { Text = "Series" };
-        var categories = new SelectorBar { Items = { films, shows }, SelectedItem = films };
-        var queryBox = new TextBox { PlaceholderText = "Search movies", Width = 275 };
-        var search = new Button { Content = "Search Jellyfin" };
+        const JellyfinConnection.LibraryCategory movies = JellyfinConnection.LibraryCategory.Movie;
+        const JellyfinConnection.LibraryCategory series = JellyfinConnection.LibraryCategory.Series;
+        var films = new Button { MinWidth = 116, Padding = new Thickness(16, 9, 16, 9) };
+        var shows = new Button { MinWidth = 116, Padding = new Thickness(16, 9, 16, 9) };
+        LucideMotion.SetButton(films, "Clapperboard", "Movies");
+        LucideMotion.SetButton(shows, "Layers", "Series");
         var more = new Button { Content = "Load more", Visibility = Visibility.Collapsed };
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap };
         var tiles = new VariableSizedWrapGrid { Orientation = Orientation.Horizontal, ItemWidth = 165, ItemHeight = 264 };
-        jellyfinPanel.Children.Add(categories);
-        jellyfinPanel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { queryBox, search } });
+        jellyfinPanel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { films, shows } });
         jellyfinPanel.Children.Add(status);
         jellyfinPanel.Children.Add(tiles);
         jellyfinPanel.Children.Add(more);
@@ -174,31 +156,54 @@ public sealed partial class MainWindow
         var busy = false;
         var query = "";
         var revision = 0;
-        async Task LoadAsync(bool reset)
+        var category = movies;
+        void SelectCategory(JellyfinConnection.LibraryCategory selected)
+        {
+            category = selected;
+            var accent = ColorOf(ActiveTheme.Accent);
+            foreach (var (button, active) in new[] { (films, selected == movies), (shows, selected == series) })
+            {
+                button.Foreground = new SolidColorBrush(active ? accent : ColorOf(0xE2DEE0));
+                button.Background = new SolidColorBrush(active
+                    ? Windows.UI.Color.FromArgb(28, accent.R, accent.G, accent.B) : ColorOf(0x111112));
+                button.BorderBrush = new SolidColorBrush(active
+                    ? Windows.UI.Color.FromArgb(153, accent.R, accent.G, accent.B) : ColorOf(0x2C282B));
+                button.FontWeight = active ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(button, active ? "Selected category" : "");
+            }
+        }
+        SelectCategory(movies);
+        async Task LoadAsync(bool reset, bool force = false, bool searchBoth = false)
         {
             if ((!reset && busy) || ct.IsCancellationRequested) return;
             var load = ++revision;
-            var category = categories.SelectedItem == shows
-                ? JellyfinConnection.LibraryCategory.Series : JellyfinConnection.LibraryCategory.Movie;
-            var label = category == JellyfinConnection.LibraryCategory.Series ? "series" : "movies";
-            queryBox.PlaceholderText = $"Search {label}";
+            var requestedCategory = category;
+            var label = category == series ? "series" : "movies";
             busy = true;
             more.IsEnabled = false;
             if (reset)
             {
                 offset = 0;
-                query = queryBox.Text.Trim();
-                tiles.Children.Clear();
                 more.Visibility = Visibility.Collapsed;
             }
+            status.Visibility = Visibility.Visible;
             status.Text = $"Loading {label}…";
             try
             {
-                var lookup = offset == 0 && query.Length == 0
-                    ? GetPersonalLibraryAsync(server, category)
-                    : server.ListAsync(category, offset, query, ct);
-                var page = await lookup.WaitAsync(ct);
+                var page = await server.ListAsync(requestedCategory, offset, query, ct, force);
                 if (ct.IsCancellationRequested || load != revision) return;
+                if (searchBoth && page.Items.Length == 0)
+                {
+                    var other = requestedCategory == movies ? series : movies;
+                    var alternate = await server.ListAsync(other, 0, query, ct, force);
+                    if (ct.IsCancellationRequested || load != revision) return;
+                    if (alternate.Items.Length > 0)
+                    {
+                        SelectCategory(other);
+                        page = alternate;
+                    }
+                }
+                if (reset) tiles.Children.Clear();
                 foreach (var item in page.Items)
                 {
                     var movie = JellyfinTitle(server, item);
@@ -207,18 +212,32 @@ public sealed partial class MainWindow
                 offset += page.Items.Length;
                 more.Visibility = page.Items.Length > 0 && offset < page.TotalRecordCount ? Visibility.Visible : Visibility.Collapsed;
                 status.Text = offset == 0 ? $"No {label} found." : "";
+                status.Visibility = offset == 0 ? Visibility.Visible : Visibility.Collapsed;
                 if (reset && offset > 0) FadeIn(tiles, .48);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
-            catch (Exception ex) when (ex is HttpRequestException or JsonException or IOException or OperationCanceledException)
-            { if (load == revision && !ct.IsCancellationRequested) status.Text = $"Jellyfin {label} couldn’t be loaded. Try searching again."; }
+            catch (Exception ex) when (ex is HttpRequestException or JsonException or IOException or InvalidDataException or OperationCanceledException)
+            {
+                if (load != revision || ct.IsCancellationRequested) return;
+                if (reset) tiles.Children.Clear();
+                status.Text = $"Jellyfin {label} couldn’t be loaded. Try searching again.";
+            }
             finally { if (load == revision) { more.IsEnabled = true; busy = false; } }
         }
-        search.Click += async (_, _) => await LoadAsync(true);
-        queryBox.KeyDown += async (_, args) => { if (args.Key == Windows.System.VirtualKey.Enter) await LoadAsync(true); };
+        searchJellyfin = text =>
+        {
+            if (ct.IsCancellationRequested) return Task.CompletedTask;
+            var changed = query != text;
+            if (!changed && (busy || offset > 0)) return Task.CompletedTask;
+            query = text;
+            recent.Visibility = query.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+            return LoadAsync(true, searchBoth: query.Length > 0);
+        };
+        films.Click += async (_, _) => { if (category != movies) { SelectCategory(movies); await LoadAsync(true); } };
+        shows.Click += async (_, _) => { if (category != series) { SelectCategory(series); await LoadAsync(true); } };
         more.Click += async (_, _) => await LoadAsync(false);
-        categories.SelectionChanged += async (_, _) => await LoadAsync(true);
-        await LoadAsync(true);
+        refreshPage = () => LoadAsync(true, force: true);
+        await LoadAsync(true, force: refresh);
     }
 
     private static Movie JellyfinTitle(JellyfinConnection server, JellyfinConnection.Item item)
@@ -279,8 +298,6 @@ public sealed partial class MainWindow
             {
                 IntegrationSecrets.Save("Jellyfin", "");
                 jellyfin = null;
-                preloadedServer = null;
-                preloadedLibrary.Clear();
                 UpdateJellyfinNavigation();
                 disconnect.IsEnabled = false;
                 status.Text = "Jellyfin disconnected.";

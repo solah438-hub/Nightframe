@@ -69,7 +69,7 @@ public sealed partial class MainWindow
 
     private void SearchFocused(object sender, RoutedEventArgs args)
     {
-        if (destination is SearchLanding or "" || DetailOverlay.Visibility == Visibility.Visible) return;
+        if (destination is SearchLanding or JellyfinPage or "" || DetailOverlay.Visibility == Visibility.Visible) return;
         Search.Text = "";
         OpenSearchLanding();
     }

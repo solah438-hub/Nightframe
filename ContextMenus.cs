@@ -83,6 +83,18 @@ public sealed partial class MainWindow
     private void PopulatePageMenu(MenuFlyout menu, bool search)
     {
         AddRefreshPage(menu);
+        if (destination == JellyfinPage)
+        {
+            if (search && Search.Text.Length != 0)
+                menu.Items.Add(ContextItem("Clear search", "X", async () =>
+                {
+                    Search.Text = "";
+                    await SubmitHeaderSearchAsync("");
+                }));
+            menu.Items.Add(ContextItem("Search Jellyfin", "Search", () => Search.Focus(FocusState.Programmatic)));
+            menu.Items.Add(ContextItem("Open Settings", "Settings", () => SettingsClicked(SettingsButton, new RoutedEventArgs())));
+            return;
+        }
         if (search)
         {
             if (!string.IsNullOrWhiteSpace(Search.Text))
