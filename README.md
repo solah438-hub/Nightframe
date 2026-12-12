@@ -62,7 +62,7 @@ To check for an update before the next automatic check, go to **Settings → Nig
 
 ## Personal media setup
 
-- **Jellyfin** · Go to **Settings → Personal media**, enter your server’s base URL, and sign in. A **Jellyfin** tab then appears inside **Personal media**. For trickplay and media segments, generate those on your server.
+- **Jellyfin** · Go to **Settings → Personal media**, paste your Jellyfin URL, and sign in. Open **Jellyfin** beside **Personal media** in the navigation bar. Browse Movies and Series separately, and open a show to see its seasons and episodes. For trickplay and media segments, generate those on your server.
 - **Local files** · Select **Open video file** from **Personal media**. Playback uses the codecs available on Windows. Local scrub previews are built in.
 - **Media tools** · Under **Settings → Personal media**, choose **Install or update all** or manage yt-dlp, FFmpeg with ffprobe, and ffsubsync individually. Nightframe installs tools per user, adds their folders to your user PATH, and checks for updates independently of app releases. Existing executable overrides take precedence.
 - **Downloads** · Open **Personal media → Download from link**, choose a default folder on first use, and paste a video or playlist link from a supported source. Select individual playlist entries or edit the details for a single video. Follow progress, pause, resume, cancel, or retry in **Personal media**. Nightframe restores the queue on launch and resumes partial transfers when the source supports it. Finished downloads appear in your library with the source thumbnail when available. For a single video, you can choose an image or use **Match with TMDB** to preview and confirm a poster and backdrop.

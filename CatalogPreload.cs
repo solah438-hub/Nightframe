@@ -163,5 +163,5 @@ public sealed partial class MainWindow
     private Task WarmOtherPagesAsync() => Task.WhenAll(
         CatalogTabs.Skip(1).Select(label => WarmCatalogPageAsync(label, includeArtwork: true))
             .Append(WarmCatalogPageAsync(Home, includeArtwork: false, existingOnly: true))
-            .Append(WarmPersonalPageAsync()));
+            .Append(WarmJellyfinPageAsync()));
 }

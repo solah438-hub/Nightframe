@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -17,7 +18,10 @@ internal sealed class JellyfinConnection(string url, Guid userId, string token)
     {
         Timeout = TimeSpan.FromSeconds(20)
     };
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JellyfinGuidConverter() }
+    };
     private const string Device = "MediaBrowser Client=\"Nightframe\", Device=\"Windows\", DeviceId=\"NightframeDesktop\", Version=\"1.2.0\"";
 
     public string Url { get; } = url;
@@ -27,44 +31,107 @@ internal sealed class JellyfinConnection(string url, Guid userId, string token)
     internal record ItemsResponse(Item[] Items, int TotalRecordCount);
     internal record Item(Guid Id, string Name, string Type, string? SeriesName, int? ParentIndexNumber,
         int? IndexNumber, long? RunTimeTicks, UserData? UserData,
-        Dictionary<string, Dictionary<string, Trickplay>>? Trickplay, string? Etag, MediaSource[]? MediaSources);
+        Dictionary<string, Dictionary<string, Trickplay>>? Trickplay, string? Etag, MediaSource[]? MediaSources,
+        string? Overview, int? ProductionYear, string[]? BackdropImageTags);
+    internal enum LibraryCategory { Movie, Series }
     internal record MediaSource(string Id, long? RunTimeTicks);
     internal record UserData(long PlaybackPositionTicks, bool Played);
     internal record Trickplay(int Width, int Height, int TileWidth, int TileHeight, int ThumbnailCount, int Interval);
-    private record SignIn(string AccessToken, User User);
+    private record SignIn(string? AccessToken, User? User);
     private record User(Guid Id);
+    private const string SignInPath = "Users/AuthenticateByName";
     private record Segment(string Type, long StartTicks, long EndTicks);
     private record Segments(Segment[] Items);
 
+    private sealed class JellyfinGuidConverter : JsonConverter<Guid>
+    {
+        public override Guid Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            reader.TokenType == JsonTokenType.String && Guid.TryParse(reader.GetString(), out var id)
+                ? id : throw new JsonException("Jellyfin returned an invalid identifier.");
+
+        public override void Write(Utf8JsonWriter writer, Guid value, JsonSerializerOptions options) =>
+            writer.WriteStringValue(value.ToString("N"));
+    }
+
     internal static string Normalize(string address)
     {
+        const string invalid = "Enter the Jellyfin URL from your browser, including http:// or https://.";
         if (!Uri.TryCreate(address.Trim(), UriKind.Absolute, out var uri) ||
-            uri.Scheme is not ("http" or "https") || uri.UserInfo.Length != 0 ||
-            uri.Query.Length != 0 || uri.Fragment.Length != 0)
-            throw new FormatException("Enter the Jellyfin base URL, such as https://media.example.com.");
-        return uri.AbsoluteUri.TrimEnd('/') + "/";
+            uri.Scheme is not ("http" or "https") || uri.Host.Length == 0 || uri.UserInfo.Length != 0)
+            throw new FormatException(invalid);
+
+        var path = uri.AbsolutePath.TrimEnd('/');
+        // Jellyfin's browser client uses /web/ and puts the login route in the fragment.
+        if (path.EndsWith("/web/index.html", StringComparison.OrdinalIgnoreCase)) path = path[..^"/web/index.html".Length];
+        else if (path.EndsWith("/web", StringComparison.OrdinalIgnoreCase)) path = path[..^"/web".Length];
+        else if (uri.Query.Length != 0 || uri.Fragment.Length != 0) throw new FormatException(invalid);
+        return uri.GetLeftPart(UriPartial.Authority) + path + "/";
     }
 
     internal static async Task<JellyfinConnection> SignInAsync(string address, string user, string password, CancellationToken ct)
     {
+        if (string.IsNullOrWhiteSpace(user)) throw new FormatException("Enter your Jellyfin username.");
         var url = Normalize(address);
-        var guest = new JellyfinConnection(url, Guid.Empty, "");
-        var reply = await guest.GetAsync<SignIn>("Users/AuthenticateByName", ct, new { Username = user, Pw = password });
-        if (reply.User.Id == Guid.Empty || string.IsNullOrWhiteSpace(reply.AccessToken))
-            throw new InvalidDataException("Jellyfin returned an incomplete sign-in response.");
-        return new JellyfinConnection(url, reply.User.Id, reply.AccessToken);
+        for (var attempt = 0; attempt < 4; attempt++)
+        {
+            var guest = new JellyfinConnection(url, Guid.Empty, "");
+            using var request = guest.Request(SignInPath, new { Username = user, Pw = password });
+            using var response = await Client.SendAsync(request, ct);
+            if ((int)response.StatusCode is >= 300 and < 400)
+            {
+                var from = request.RequestUri!;
+                if (response.Headers.Location is not { } location || !Uri.TryCreate(from, location, out var to) ||
+                    !string.Equals(to.IdnHost, from.IdnHost, StringComparison.OrdinalIgnoreCase) ||
+                    !(from.Scheme == to.Scheme && from.Port == to.Port || from.Scheme == "http" && to.Scheme == "https") ||
+                    to.UserInfo.Length != 0 || to.Query.Length != 0 || to.Fragment.Length != 0 ||
+                    !to.AbsolutePath.EndsWith("/" + SignInPath, StringComparison.OrdinalIgnoreCase))
+                    throw new FormatException("Jellyfin redirected sign-in. Paste the final Jellyfin URL shown in the browser and try again.");
+                url = to.GetLeftPart(UriPartial.Path)[..^SignInPath.Length];
+                continue;
+            }
+            response.EnsureSuccessStatusCode();
+            if (response.Content.Headers.ContentType?.MediaType == "text/html")
+                throw new InvalidDataException("The address returned a web page instead of the Jellyfin API. Check the server URL in your browser.");
+            var reply = await response.Content.ReadFromJsonAsync<SignIn>(Json, ct);
+            if (reply?.User is not { } account || account.Id == Guid.Empty || string.IsNullOrWhiteSpace(reply.AccessToken))
+                throw new InvalidDataException("Jellyfin returned an incomplete sign-in response.");
+            return new JellyfinConnection(url, account.Id, reply.AccessToken);
+        }
+        throw new FormatException("Jellyfin kept redirecting sign-in. Paste the final Jellyfin URL shown in the browser.");
     }
 
-    internal Task<ItemsResponse> ListAsync(int offset, string query, CancellationToken ct) =>
-        GetAsync<ItemsResponse>($"Items?userId={UserId:N}&recursive=true&includeItemTypes=Movie,Episode&fields=Trickplay&sortBy=SortName&limit=48&startIndex={offset}&searchTerm={Uri.EscapeDataString(query)}", ct);
+    internal static string SignInError(HttpRequestException error) => error.StatusCode switch
+    {
+        HttpStatusCode.Unauthorized => "Jellyfin rejected this sign-in (401). Check the Jellyfin username and password.",
+        HttpStatusCode.Forbidden => "The server or reverse proxy denied sign-in (403). Check that your account can sign in from this connection.",
+        HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed => "The Jellyfin sign-in endpoint was not found. Paste the URL that opens Jellyfin in your browser.",
+        HttpStatusCode.TooManyRequests => "Jellyfin is limiting sign-in attempts (429). Wait a moment before trying again.",
+        { } status => $"The server returned HTTP {(int)status} during Jellyfin sign-in.",
+        null => error.HttpRequestError switch
+        {
+            HttpRequestError.NameResolutionError => "Windows couldn’t resolve the Jellyfin hostname. Copy the working address from your browser.",
+            HttpRequestError.SecureConnectionError => "Windows couldn’t establish a trusted HTTPS connection to Jellyfin. Check the server’s certificate.",
+            _ => "Nightframe couldn’t reach Jellyfin. Check the address and whether this PC can reach it."
+        }
+    };
+
+    internal Task<ItemsResponse> ListAsync(LibraryCategory category, int offset, string query, CancellationToken ct) =>
+        GetAsync<ItemsResponse>($"Items?userId={UserId:N}&recursive=true&includeItemTypes={category}&fields=Overview&sortBy=SortName&limit=48&startIndex={offset}&searchTerm={Uri.EscapeDataString(query)}", ct);
+
+    internal Task<ItemsResponse> SeasonsAsync(Guid series, CancellationToken ct) =>
+        GetAsync<ItemsResponse>($"Shows/{series:N}/Seasons?userId={UserId:N}&isMissing=false", ct);
+
+    internal Task<ItemsResponse> EpisodesAsync(Guid series, Guid season, CancellationToken ct) =>
+        GetAsync<ItemsResponse>($"Shows/{series:N}/Episodes?userId={UserId:N}&seasonId={season:N}&isMissing=false&fields=Overview", ct);
 
     internal Task<Item> ItemAsync(Guid item, CancellationToken ct) =>
         GetAsync<Item>($"Items/{item:N}?userId={UserId:N}", ct);
 
     internal Uri Stream(Guid item, string source) => new(new Uri(Url),
-        $"Videos/{item:N}/stream?static=true&mediaSourceId={Uri.EscapeDataString(source)}&api_key={Uri.EscapeDataString(Token)}");
+        $"Videos/{item:N}/stream?static=true&mediaSourceId={Uri.EscapeDataString(source)}&ApiKey={Uri.EscapeDataString(Token)}");
 
     internal Uri Poster(Guid item) => new(new Uri(Url), $"Items/{item:N}/Images/Primary?maxWidth=342");
+    internal Uri Backdrop(Guid item) => new(new Uri(Url), $"Items/{item:N}/Images/Backdrop?maxWidth=1280");
 
     internal async Task<SkipMarker[]> SegmentsAsync(Guid item, long duration, CancellationToken ct)
     {
@@ -96,9 +163,9 @@ internal sealed class JellyfinConnection(string url, Guid userId, string token)
     private HttpRequestMessage Request(string path, object? body = null)
     {
         var request = new HttpRequestMessage(body is null ? HttpMethod.Get : HttpMethod.Post, new Uri(new Uri(Url), path));
-        request.Headers.TryAddWithoutValidation("Authorization", Device);
-        if (Token.Length > 0) request.Headers.TryAddWithoutValidation("X-Emby-Token", Token);
-        if (body is not null) request.Content = JsonContent.Create(body);
+        request.Headers.TryAddWithoutValidation("Authorization", Token.Length == 0 ? Device :
+            Device + $", Token=\"{Uri.EscapeDataString(Token)}\"");
+        if (body is not null) request.Content = JsonContent.Create(body, options: Json);
         return request;
     }
 

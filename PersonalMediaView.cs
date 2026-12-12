@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.Storage;
 using Windows.Storage.Pickers;
 
@@ -10,10 +9,11 @@ namespace Nightframe;
 public sealed partial class MainWindow
 {
     private const string PersonalPage = "Personal media";
+    private const string JellyfinPage = "Jellyfin";
     private JellyfinConnection? jellyfin;
     private JellyfinConnection? preloadedServer;
-    private Task<JellyfinConnection.ItemsResponse>? preloadedLibrary;
-    private DateTimeOffset libraryRequestedAt;
+    private readonly Dictionary<JellyfinConnection.LibraryCategory,
+        (DateTimeOffset Requested, Task<JellyfinConnection.ItemsResponse> Page)> preloadedLibrary = [];
     private Action? redrawPersonalHistory;
     private sealed record JellyfinAccount(string Url, Guid UserId, string Token);
     private static readonly string[] VideoExtensions = [".mp4", ".m4v", ".mkv", ".mov", ".wmv", ".avi", ".webm", ".ts"];
@@ -73,24 +73,34 @@ public sealed partial class MainWindow
         { SetStatus("Nightframe couldn’t open that video file."); }
     }
 
-    private Task<JellyfinConnection.ItemsResponse> GetPersonalLibraryAsync(JellyfinConnection server, bool refresh)
+    private Task<JellyfinConnection.ItemsResponse> GetPersonalLibraryAsync(JellyfinConnection server,
+        JellyfinConnection.LibraryCategory category)
     {
-        if (!refresh && ReferenceEquals(server, preloadedServer) &&
-            preloadedLibrary is { IsCanceled: false, IsFaulted: false } saved &&
-            DateTimeOffset.UtcNow - libraryRequestedAt < TimeSpan.FromMinutes(15)) return saved;
-        preloadedServer = server;
-        libraryRequestedAt = DateTimeOffset.UtcNow;
-        return preloadedLibrary = server.ListAsync(0, "", catalogLifetime.Token);
+        if (!ReferenceEquals(server, preloadedServer))
+        {
+            preloadedLibrary.Clear();
+            preloadedServer = server;
+        }
+        var now = DateTimeOffset.UtcNow;
+        if (preloadedLibrary.TryGetValue(category, out var saved) && !saved.Page.IsCanceled && !saved.Page.IsFaulted &&
+            now - saved.Requested < TimeSpan.FromMinutes(15)) return saved.Page;
+        var page = server.ListAsync(category, 0, "", catalogLifetime.Token);
+        preloadedLibrary[category] = (now, page);
+        return page;
     }
 
-    private async Task WarmPersonalPageAsync()
+    private void UpdateJellyfinNavigation() =>
+        JellyfinNavigation.Visibility = Jellyfin() is null ? Visibility.Collapsed : Visibility.Visible;
+
+    private async Task WarmJellyfinPageAsync()
     {
         if (catalogLifetime.IsCancellationRequested || Jellyfin() is not { } server) return;
-        try { await GetPersonalLibraryAsync(server, refresh: false); }
+        try { await Task.WhenAll(GetPersonalLibraryAsync(server, JellyfinConnection.LibraryCategory.Movie),
+            GetPersonalLibraryAsync(server, JellyfinConnection.LibraryCategory.Series)); }
         catch (Exception ex) when (ex is HttpRequestException or JsonException or IOException or OperationCanceledException) { }
     }
 
-    private Task OpenPersonalPageAsync(CancellationToken ct, bool refresh)
+    private void OpenPersonalPage(CancellationToken ct)
     {
         var open = new Button();
         LucideMotion.SetButton(open, "Folder", "Open video file");
@@ -102,7 +112,6 @@ public sealed partial class MainWindow
         var queue = new StackPanel { Spacing = 8 };
         var downloads = new StackPanel { Spacing = 12 };
         var personalHistory = new StackPanel { Spacing = 12 };
-        var server = Jellyfin();
         void RenderDownloads()
         {
             if (ct.IsCancellationRequested) return;
@@ -114,8 +123,7 @@ public sealed partial class MainWindow
             if (ct.IsCancellationRequested) return;
             RenderDownloads();
             personalHistory.Children.Clear();
-            AddShelf(personalHistory, "Recent personal media", history.Where(entry => entry.Title.Personal is { } media &&
-                (media.File is not null || server is not null && media.Server == server.Url))
+            AddShelf(personalHistory, "Recent personal media", history.Where(entry => entry.Title.Personal?.File is not null)
                 .Select(entry => entry.Title), savedProgress: true);
         };
         download.Click += async (_, _) => await ShowDownloadDialogAsync();
@@ -129,87 +137,110 @@ public sealed partial class MainWindow
         AttachDownloadQueue(queue, ct);
         redrawFinishedDownloads = RenderDownloads;
         redrawPersonalHistory();
-        if (server is null)
-        {
-            Shelves.Children.Add(local);
-            return Task.CompletedTask;
-        }
-        var localTab = new SelectorBarItem { Text = "Local library" };
-        var jellyfinTab = new SelectorBarItem { Text = "Jellyfin" };
-        var tabs = new SelectorBar { Items = { localTab, jellyfinTab }, SelectedItem = localTab };
-        var jellyfinPanel = new StackPanel { Spacing = 14, Visibility = Visibility.Collapsed };
-        Shelves.Children.Add(tabs);
-        Shelves.Children.Add(new Grid { Children = { local, jellyfinPanel } });
-        jellyfinPanel.Children.Add(Heading("Jellyfin library"));
-        var queryBox = new TextBox { PlaceholderText = "Search the server library", Width = 275 };
-        var search = new Button { Content = "Search server" };
+        Shelves.Children.Add(local);
+    }
+
+    private async Task OpenJellyfinPageAsync(JellyfinConnection server, CancellationToken ct, bool refresh)
+    {
+        if (refresh) preloadedLibrary.Clear();
+        Shelves.Children.Add(Heading(JellyfinPage));
+        var jellyfinPanel = new StackPanel { Spacing = 14 };
+        Shelves.Children.Add(jellyfinPanel);
+        var films = new SelectorBarItem { Text = "Movies" };
+        var shows = new SelectorBarItem { Text = "Series" };
+        var categories = new SelectorBar { Items = { films, shows }, SelectedItem = films };
+        var queryBox = new TextBox { PlaceholderText = "Search movies", Width = 275 };
+        var search = new Button { Content = "Search Jellyfin" };
         var more = new Button { Content = "Load more", Visibility = Visibility.Collapsed };
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap };
         var tiles = new VariableSizedWrapGrid { Orientation = Orientation.Horizontal, ItemWidth = 165, ItemHeight = 264 };
+        jellyfinPanel.Children.Add(categories);
         jellyfinPanel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { queryBox, search } });
         jellyfinPanel.Children.Add(status);
         jellyfinPanel.Children.Add(tiles);
         jellyfinPanel.Children.Add(more);
+        var recent = new StackPanel { Spacing = 12 };
+        jellyfinPanel.Children.Add(recent);
+        redrawPersonalHistory = () =>
+        {
+            if (ct.IsCancellationRequested) return;
+            recent.Children.Clear();
+            AddShelf(recent, "Recent Jellyfin playback", history
+                .Where(entry => entry.Title.Personal?.Server == server.Url).Select(entry => entry.Title),
+                savedProgress: true);
+        };
+        redrawPersonalHistory();
         var offset = 0;
         var busy = false;
         var query = "";
+        var revision = 0;
         async Task LoadAsync(bool reset)
         {
-            if (busy || ct.IsCancellationRequested) return;
+            if ((!reset && busy) || ct.IsCancellationRequested) return;
+            var load = ++revision;
+            var category = categories.SelectedItem == shows
+                ? JellyfinConnection.LibraryCategory.Series : JellyfinConnection.LibraryCategory.Movie;
+            var label = category == JellyfinConnection.LibraryCategory.Series ? "series" : "movies";
+            queryBox.PlaceholderText = $"Search {label}";
             busy = true;
-            search.IsEnabled = more.IsEnabled = false;
-            if (reset) { offset = 0; query = queryBox.Text.Trim(); tiles.Children.Clear(); }
-            status.Text = "Loading Jellyfin…";
+            more.IsEnabled = false;
+            if (reset)
+            {
+                offset = 0;
+                query = queryBox.Text.Trim();
+                tiles.Children.Clear();
+                more.Visibility = Visibility.Collapsed;
+            }
+            status.Text = $"Loading {label}…";
             try
             {
                 var lookup = offset == 0 && query.Length == 0
-                    ? GetPersonalLibraryAsync(server, refresh)
-                    : server.ListAsync(offset, query, ct);
-                refresh = false;
+                    ? GetPersonalLibraryAsync(server, category)
+                    : server.ListAsync(category, offset, query, ct);
                 var page = await lookup.WaitAsync(ct);
-                if (ct.IsCancellationRequested) return;
+                if (ct.IsCancellationRequested || load != revision) return;
                 foreach (var item in page.Items)
                 {
-                    var title = item.Type == "Episode" && item.SeriesName is not null
-                        ? $"{item.SeriesName} · S{item.ParentIndexNumber} E{item.IndexNumber} · {item.Name}" : item.Name;
-                    var movie = new Movie(0, title, null, null, null, null,
-                        Personal: new PersonalMedia(null, server.Url, item.Id, item.Etag));
-                    var card = Card(movie, history.FirstOrDefault(row => row.Title.PlaybackKey == movie.PlaybackKey));
-                    if (card.Content is StackPanel { Children.Count: > 0 } body && body.Children[0] is Grid cover)
-                        cover.Children.Add(new Image { Source = new BitmapImage(server.Poster(item.Id)), Stretch = Microsoft.UI.Xaml.Media.Stretch.UniformToFill });
-                    tiles.Children.Add(card);
+                    var movie = JellyfinTitle(server, item);
+                    tiles.Children.Add(Card(movie, history.FirstOrDefault(row => row.Title.PlaybackKey == movie.PlaybackKey)));
                 }
                 offset += page.Items.Length;
                 more.Visibility = page.Items.Length > 0 && offset < page.TotalRecordCount ? Visibility.Visible : Visibility.Collapsed;
-                status.Text = offset == 0 ? "No matching movies or episodes." : "";
+                status.Text = offset == 0 ? $"No {label} found." : "";
+                if (reset && offset > 0) FadeIn(tiles, .48);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
             catch (Exception ex) when (ex is HttpRequestException or JsonException or IOException or OperationCanceledException)
-            { status.Text = "The Jellyfin library could not be loaded. Check the server and sign-in under Media settings."; }
-            finally { search.IsEnabled = more.IsEnabled = true; busy = false; }
+            { if (load == revision && !ct.IsCancellationRequested) status.Text = $"Jellyfin {label} couldn’t be loaded. Try searching again."; }
+            finally { if (load == revision) { more.IsEnabled = true; busy = false; } }
         }
         search.Click += async (_, _) => await LoadAsync(true);
         queryBox.KeyDown += async (_, args) => { if (args.Key == Windows.System.VirtualKey.Enter) await LoadAsync(true); };
         more.Click += async (_, _) => await LoadAsync(false);
-        var opened = false;
-        tabs.SelectionChanged += async (_, _) =>
-        {
-            var showServer = tabs.SelectedItem == jellyfinTab;
-            local.Visibility = showServer ? Visibility.Collapsed : Visibility.Visible;
-            jellyfinPanel.Visibility = showServer ? Visibility.Visible : Visibility.Collapsed;
-            if (showServer && !opened)
-            {
-                opened = true;
-                await LoadAsync(true);
-            }
-        };
-        return Task.CompletedTask;
+        categories.SelectionChanged += async (_, _) => await LoadAsync(true);
+        await LoadAsync(true);
     }
+
+    private static Movie JellyfinTitle(JellyfinConnection server, JellyfinConnection.Item item)
+    {
+        var title = item.Type == "Episode" && item.SeriesName is { Length: > 0 } series
+            ? $"{series} · S{item.ParentIndexNumber} E{item.IndexNumber} · {item.Name}" : item.Name;
+        var year = item.ProductionYear?.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var isSeries = item.Type == "Series";
+        return new Movie(0, title, item.Overview, null, null, isSeries ? null : year, JellyfinMinutes(item) ?? 0,
+            MediaType: isSeries ? "tv" : null, FirstAir: isSeries ? year : null,
+            Personal: new PersonalMedia(null, server.Url, item.Id, item.Etag, Artwork: server.Poster(item.Id).AbsoluteUri,
+                BackgroundArtwork: item.BackdropImageTags is { Length: > 0 } ? server.Backdrop(item.Id).AbsoluteUri : null));
+    }
+
+    private static int? JellyfinMinutes(JellyfinConnection.Item item) =>
+        item.RunTimeTicks is > 0 ? Math.Max(1, (int)Math.Round(TimeSpan.FromTicks(item.RunTimeTicks.Value).TotalMinutes)) : null;
 
     private void AddPersonalMediaSettings()
     {
         var panel = SettingsGroup("Personal media", "Personal media", "Folder");
-        var address = new TextBox { Header = "Jellyfin server URL", Text = Jellyfin()?.Url ?? "", MaxWidth = 510, HorizontalAlignment = HorizontalAlignment.Left };
+        var address = new TextBox { Header = "Jellyfin server URL", PlaceholderText = "Paste the URL from your browser",
+            Text = Jellyfin()?.Url ?? "", MaxWidth = 510, HorizontalAlignment = HorizontalAlignment.Left };
         var user = new TextBox { Header = "Jellyfin username", MaxWidth = 340, HorizontalAlignment = HorizontalAlignment.Left };
         var password = new PasswordBox { Header = "Jellyfin password", MaxWidth = 340, HorizontalAlignment = HorizontalAlignment.Left };
         var status = new TextBlock { Text = Jellyfin() is null ? "No Jellyfin server connected." : "Jellyfin is connected.",
@@ -226,13 +257,20 @@ public sealed partial class MainWindow
                 var connection = await JellyfinConnection.SignInAsync(address.Text, user.Text.Trim(), password.Password, timeout.Token);
                 IntegrationSecrets.Save("Jellyfin", JsonSerializer.Serialize(new JellyfinAccount(connection.Url, connection.UserId, connection.Token)));
                 jellyfin = connection;
+                UpdateJellyfinNavigation();
+                _ = WarmJellyfinPageAsync();
+                address.Text = connection.Url;
                 password.Password = "";
-                status.Text = "Jellyfin connected. Open Personal media to browse.";
+                status.Text = "Jellyfin connected. Open Jellyfin from the navigation bar to browse.";
             }
             catch (FormatException ex) { status.Text = ex.Message; }
-            catch (Exception ex) when (ex is HttpRequestException or IOException or JsonException or
-                OperationCanceledException or System.ComponentModel.Win32Exception)
-            { status.Text = "Jellyfin sign-in failed. Check the address, username, password and connection."; }
+            catch (HttpRequestException ex) { status.Text = JellyfinConnection.SignInError(ex); }
+            catch (InvalidDataException ex) { status.Text = ex.Message; }
+            catch (OperationCanceledException) { status.Text = "Jellyfin didn’t respond in time. Try the same URL that works in your browser."; }
+            catch (Exception ex) when (ex is IOException or JsonException)
+            { status.Text = "The address didn’t return a valid Jellyfin sign-in response."; }
+            catch (System.ComponentModel.Win32Exception)
+            { status.Text = "Jellyfin accepted the sign-in, but Windows couldn’t save it. Try signing in again."; }
             finally { connect.IsEnabled = true; disconnect.IsEnabled = Jellyfin() is not null; }
         };
         disconnect.Click += (_, _) =>
@@ -241,6 +279,9 @@ public sealed partial class MainWindow
             {
                 IntegrationSecrets.Save("Jellyfin", "");
                 jellyfin = null;
+                preloadedServer = null;
+                preloadedLibrary.Clear();
+                UpdateJellyfinNavigation();
                 disconnect.IsEnabled = false;
                 status.Text = "Jellyfin disconnected.";
             }

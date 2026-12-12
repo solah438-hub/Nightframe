@@ -81,6 +81,8 @@ public sealed partial class MainWindow
     private async Task BrowseAsync(string label = Home, bool refresh = false, bool initial = false)
     {
         if (!await ExitSearchViewAsync()) return;
+        var jellyfinServer = label == JellyfinPage ? Jellyfin() : null;
+        if (label == JellyfinPage && jellyfinServer is null) label = PersonalPage;
         RememberLoadedPage();
         ClosePlayer();
         CloseDetails();
@@ -109,7 +111,12 @@ public sealed partial class MainWindow
 
         if (label == PersonalPage)
         {
-            await OpenPersonalPageAsync(token, refresh);
+            OpenPersonalPage(token);
+            return;
+        }
+        if (jellyfinServer is not null)
+        {
+            await OpenJellyfinPageAsync(jellyfinServer, token, refresh);
             return;
         }
         if (label == Library) return;
@@ -243,7 +250,7 @@ public sealed partial class MainWindow
         if (ResolveCollection(query) is { } collection) { await OpenDiscoveryCollectionAsync(collection); return; }
         var fromLanding = destination == SearchLanding;
         if (!await ExitSearchViewAsync() || inputToken?.IsCancellationRequested == true) return;
-        if (!InSearchView) searchReturn = destination is Home or "Series" or "Films" or "New & Popular" or Library or PersonalPage ? destination : Home;
+        if (!InSearchView) searchReturn = destination is Home or "Series" or "Films" or "New & Popular" or Library or PersonalPage or JellyfinPage ? destination : Home;
         RememberLoadedPage();
         ClosePlayer();
         CloseDetails();
@@ -645,7 +652,7 @@ public sealed partial class MainWindow
 
     private void RenderPersonalShelves()
     {
-        if (destination == PersonalPage) redrawPersonalHistory?.Invoke();
+        if (destination is PersonalPage or JellyfinPage) redrawPersonalHistory?.Invoke();
         if (personalShelves is null) return;
         personalShelves.Children.Clear();
         var unfinished = history.Where(item => !item.Watched).ToArray();

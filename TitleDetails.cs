@@ -15,7 +15,10 @@ public sealed partial class MainWindow
     private TaskCompletionSource? detailAnimation;
     private double? seasonScrollAnchor;
     private bool restoringSeasonScroll;
-    private Episode[] loadedEpisodes = [];
+    private sealed record EpisodeSeason(int? Number, string Name, Guid? ServerId = null);
+    private sealed record EpisodeCard(Movie Playback, int? Number, string Name, string? Overview,
+        string? Artwork, int? Runtime);
+    private EpisodeCard[] loadedEpisodes = [];
 
     private async void CloseDetailClicked(object sender, RoutedEventArgs args) => await DismissDetailsAsync();
     private async void DetailBackdropPressed(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs args)
@@ -133,7 +136,7 @@ public sealed partial class MainWindow
 
     private async Task ShowMovieAsync(Movie title, WatchProgress? progress = null)
     {
-        if (title.Personal is not null)
+        if (title.Personal is not null && !title.IsSeries)
         {
             await OpenPlayerAsync(title, progress);
             return;
@@ -164,7 +167,7 @@ public sealed partial class MainWindow
         DetailScroll.ChangeView(null, 0, null, true);
         _ = AnimateDetailsAsync(opening: true);
         if (homeReturnFocus is not null) DetailClose.Focus(FocusState.Programmatic);
-        if (!catalog.IsConnected)
+        if (title.Personal is null && !catalog.IsConnected)
         {
             if (title.IsSeries) DetailStatus.Text = "Connect TMDB in Settings to load seasons and episodes.";
             return;
@@ -172,6 +175,26 @@ public sealed partial class MainWindow
 
         try
         {
+            if (title.Personal is { } media)
+            {
+                if (Jellyfin() is not { } server || server.Url != media.Server)
+                {
+                    DetailStatus.Text = "Connect this Jellyfin server in Media settings to load its seasons.";
+                    return;
+                }
+                var lookupSeasons = server.SeasonsAsync(media.Item, cancellation);
+                if (!lookupSeasons.IsCompleted) SetSkeleton(DetailLoading, SkeletonLayout.Detail);
+                var serverSeasons = await lookupSeasons;
+                if (cancellation.IsCancellationRequested) return;
+                var available = serverSeasons.Items.Where(item => item.Id != Guid.Empty)
+                    .OrderBy(item => item.IndexNumber == 0).ThenBy(item => item.IndexNumber ?? int.MaxValue)
+                    .ThenBy(item => item.Name)
+                    .Select(item => new EpisodeSeason(item.IndexNumber, item.Name, item.Id)).ToArray();
+                SeasonPicker.ItemsSource = available;
+                SeasonPicker.SelectedItem = available.FirstOrDefault();
+                if (available.Length == 0) DetailStatus.Text = "No seasons available.";
+                return;
+            }
             var lookup = catalog.DetailsAsync(title, cancellation);
             if (!lookup.IsCompleted) SetSkeleton(DetailLoading, SkeletonLayout.Detail);
             var details = await lookup;
@@ -183,7 +206,8 @@ public sealed partial class MainWindow
             _ = LoadConnectedMoviesAsync(details, cancellation);
             if (details.IsSeries && details.Seasons is { Length: > 0 } seasons)
             {
-                var sorted = seasons.OrderBy(season => season.Number == 0).ThenBy(season => season.Number).ToArray();
+                var sorted = seasons.OrderBy(season => season.Number == 0).ThenBy(season => season.Number)
+                    .Select(season => new EpisodeSeason(season.Number, season.Name)).ToArray();
                 SeasonPicker.ItemsSource = sorted;
                 SeasonPicker.SelectedItem = sorted.FirstOrDefault(season => season.Number == detailResume?.Title.SeasonNumber) ?? sorted[0];
             }
@@ -247,7 +271,7 @@ public sealed partial class MainWindow
 
     private async void SeasonChanged(object sender, SelectionChangedEventArgs args)
     {
-        if (SeasonPicker.SelectedItem is not Season season || selected is not { IsSeries: true } series) return;
+        if (SeasonPicker.SelectedItem is not EpisodeSeason season || selected is not { IsSeries: true } series) return;
         var anchor = seasonScrollAnchor;
         seasonScrollAnchor = null;
         restoringSeasonScroll = anchor.HasValue;
@@ -262,10 +286,25 @@ public sealed partial class MainWindow
         DetailStatus.Text = "";
         try
         {
-            var details = await Skeletons.WithMinimumAsync(catalog.SeasonAsync(series.Id, season.Number, cancellation), cancellation);
-            if (cancellation.IsCancellationRequested) return;
-            loadedEpisodes = (details.Episodes ?? []).Where(item => item.Number > 0).ToArray();
-            RenderEpisodeLayout(series, season.Number, anchor);
+            if (series.Personal is { } media && season.ServerId is Guid seasonId &&
+                Jellyfin() is { } server && server.Url == media.Server)
+            {
+                var episodes = await Skeletons.WithMinimumAsync(server.EpisodesAsync(media.Item, seasonId, cancellation), cancellation);
+                if (cancellation.IsCancellationRequested) return;
+                loadedEpisodes = episodes.Items.Where(item => item.Id != Guid.Empty && item.Type == "Episode")
+                    .OrderBy(item => item.IndexNumber ?? int.MaxValue).ThenBy(item => item.Name)
+                    .Select(item => new EpisodeCard(JellyfinTitle(server, item), item.IndexNumber, item.Name,
+                        item.Overview, server.Poster(item.Id).AbsoluteUri, JellyfinMinutes(item))).ToArray();
+            }
+            else if (series.Personal is null && season.Number is int number)
+            {
+                var details = await Skeletons.WithMinimumAsync(catalog.SeasonAsync(series.Id, number, cancellation), cancellation);
+                if (cancellation.IsCancellationRequested) return;
+                loadedEpisodes = (details.Episodes ?? []).Where(item => item.Number > 0)
+                    .Select(item => new EpisodeCard(series.ForEpisode(number, item), item.Number, item.Name,
+                        item.Overview, Movie.ImageUrl(item.Still, "w300"), item.Runtime)).ToArray();
+            }
+            RenderEpisodeLayout(anchor);
             DetailStatus.Text = loadedEpisodes.Length == 0 ? "No episodes available." : "";
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
@@ -273,7 +312,7 @@ public sealed partial class MainWindow
         {
             if (cancellation.IsCancellationRequested) return;
             ReplaceEpisodeRows([], anchor);
-            DetailStatus.Text = ex.Message;
+            DetailStatus.Text = series.Personal is not null ? "Jellyfin couldn’t load episodes for this season." : ex.Message;
         }
         finally { if (!cancellation.IsCancellationRequested) restoringSeasonScroll = false; }
     }
@@ -288,13 +327,13 @@ public sealed partial class MainWindow
     private void EpisodeLayoutChanged(object sender, SelectionChangedEventArgs args)
     {
         if (EpisodeLayoutPicker is null || EpisodeLayoutPicker.SelectedIndex < 0 ||
-            selected is not { IsSeries: true } title || SeasonPicker.SelectedItem is not Season season) return;
+            selected is not { IsSeries: true } || SeasonPicker.SelectedItem is not EpisodeSeason) return;
         settings.EpisodeLayout = EpisodeLayoutPicker.SelectedIndex;
         SaveSettings();
-        if (loadedEpisodes.Length > 0) RenderEpisodeLayout(title, season.Number, DetailScroll.VerticalOffset);
+        if (loadedEpisodes.Length > 0) RenderEpisodeLayout(DetailScroll.VerticalOffset);
     }
 
-    private void RenderEpisodeLayout(Movie title, int season, double? anchor)
+    private void RenderEpisodeLayout(double? anchor)
     {
         if (loadedEpisodes.Length == 0)
         {
@@ -303,13 +342,13 @@ public sealed partial class MainWindow
         }
         if (settings.EpisodeLayout != 1)
         {
-            ReplaceEpisodeRows(loadedEpisodes.Select(item => BuildEpisode(title, season, item)), anchor);
+            ReplaceEpisodeRows(loadedEpisodes.Select(item => BuildEpisode(item)), anchor);
             return;
         }
         const double gap = 12;
         const double minimumCardWidth = 184;
         var grid = new Grid { ColumnSpacing = gap, RowSpacing = gap };
-        var cards = loadedEpisodes.Select(item => BuildEpisode(title, season, item, gridCard: true)).ToArray();
+        var cards = loadedEpisodes.Select(item => BuildEpisode(item, gridCard: true)).ToArray();
         foreach (var card in cards) grid.Children.Add(card);
         void ArrangeColumns(double width)
         {
@@ -347,17 +386,18 @@ public sealed partial class MainWindow
         FadeIn(EpisodeRows, .52);
     }
 
-    private Button BuildEpisode(Movie series, int season, Episode episode, bool gridCard = false)
+    private Button BuildEpisode(EpisodeCard episode, bool gridCard = false)
     {
         var tile = new Grid { ColumnSpacing = 12 };
         tile.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(140) });
         tile.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         var still = new Image { Stretch = Stretch.UniformToFill };
-        SetArtwork(still, Movie.ImageUrl(episode.Still, "w300"));
+        SetArtwork(still, episode.Artwork);
         var image = new Border { CornerRadius = new CornerRadius(7), Background = ArtworkPlaceholder, Child = still,
             Width = gridCard ? 192 : 140, Height = gridCard ? 108 : 79 };
         var description = new StackPanel { Spacing = 4 };
-        description.Children.Add(new TextBlock { Text = $"{episode.Number}. {episode.Name}", FontSize = 16, TextWrapping = TextWrapping.Wrap,
+        var name = episode.Number is int number ? $"{number}. {episode.Name}" : episode.Name;
+        description.Children.Add(new TextBlock { Text = name, FontSize = 16, TextWrapping = TextWrapping.Wrap,
             MaxLines = gridCard ? 2 : 0, TextTrimming = gridCard ? TextTrimming.CharacterEllipsis : TextTrimming.None,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
         if (episode.Runtime is > 0)
@@ -379,8 +419,8 @@ public sealed partial class MainWindow
             VerticalContentAlignment = gridCard ? VerticalAlignment.Top : VerticalAlignment.Center,
             Padding = new Thickness(gridCard ? 9 : 10) };
         if (gridCard && episode.Overview is { Length: > 0 } synopsis) ToolTipService.SetToolTip(button, synopsis);
-        var title = series.ForEpisode(season, episode);
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, $"Play episode {episode.Number}, {episode.Name}");
+        var title = episode.Playback;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, $"Play {name}");
         button.Click += async (_, _) => await OpenPlayerAsync(title, history.FirstOrDefault(item => item.Title.PlaybackKey == title.PlaybackKey));
         return button;
     }

@@ -68,7 +68,7 @@ public sealed partial class MainWindow
         if (SettingsPage.Visibility == Visibility.Visible) return;
         searchTransition++;
         searchExit?.Stop();
-        settingsReturn = loadedPages.ContainsKey(destination) || destination is Library or PersonalPage ? destination : Home;
+        settingsReturn = loadedPages.ContainsKey(destination) || destination is Library or PersonalPage or JellyfinPage ? destination : Home;
         RememberLoadedPage();
         ClosePlayer();
         CloseDetails();

@@ -81,7 +81,7 @@
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
-            <ScrollViewer HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Hidden"
+            <ScrollViewer x:Name="NavigationScroll" HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Hidden"
                           VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled" VerticalAlignment="Center">
                 <StackPanel x:Name="Navigation" Orientation="Horizontal" Spacing="1">
                     <Button Content="Home" Click="NavClicked" Padding="10,7" Background="Transparent" BorderThickness="0"/>
@@ -90,6 +90,8 @@
                     <Button Content="New &amp; Popular" Click="NavClicked" Padding="10,7" Background="Transparent" BorderThickness="0"/>
                     <Button Content="My Nightframe" Click="NavClicked" Padding="10,7" Background="Transparent" BorderThickness="0"/>
                     <Button Content="Personal media" Click="NavClicked" Padding="10,7" Background="Transparent" BorderThickness="0"/>
+                    <Button x:Name="JellyfinNavigation" Content="Jellyfin" Click="NavClicked" Visibility="Collapsed"
+                            Padding="10,7" Background="Transparent" BorderThickness="0"/>
                 </StackPanel>
             </ScrollViewer>
             <Grid x:Name="SearchField" Grid.Column="2" VerticalAlignment="Center" RenderTransformOrigin="1,0.5">
