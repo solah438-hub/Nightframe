@@ -136,7 +136,7 @@ public sealed partial class MainWindow
         LucideMotion.SetButton(shows, "Layers", "Series");
         var more = new Button { Content = "Load more", Visibility = Visibility.Collapsed };
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap };
-        var tiles = new VariableSizedWrapGrid { Orientation = Orientation.Horizontal, ItemWidth = 165, ItemHeight = 264 };
+        var tiles = new PosterGrid();
         jellyfinPanel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { films, shows } });
         jellyfinPanel.Children.Add(status);
         jellyfinPanel.Children.Add(tiles);
@@ -207,7 +207,7 @@ public sealed partial class MainWindow
                 foreach (var item in page.Items)
                 {
                     var movie = JellyfinTitle(server, item);
-                    tiles.Children.Add(Card(movie, history.FirstOrDefault(row => row.Title.PlaybackKey == movie.PlaybackKey)));
+                    tiles.Children.Add(Card(movie, history.FirstOrDefault(row => row.Title.PlaybackKey == movie.PlaybackKey), fillWidth: true));
                 }
                 offset += page.Items.Length;
                 more.Visibility = page.Items.Length > 0 && offset < page.TotalRecordCount ? Visibility.Visible : Visibility.Collapsed;

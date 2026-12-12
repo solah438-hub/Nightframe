@@ -391,7 +391,7 @@ public sealed partial class MainWindow
             Content = filters, HorizontalScrollMode = ScrollMode.Enabled,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollMode = ScrollMode.Disabled
         });
-        var results = new VariableSizedWrapGrid { Orientation = Orientation.Horizontal, ItemWidth = 169, ItemHeight = 265 };
+        var results = new PosterGrid();
         var empty = new TextBlock { Text = "No titles match these filters.", Visibility = Visibility.Collapsed };
         Shelves.Children.Add(results);
         Shelves.Children.Add(empty);
@@ -408,7 +408,7 @@ public sealed partial class MainWindow
             empty.Visibility = filtered.Length == 0 && matches.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             for (var index = 0; index < filtered.Length; index++)
             {
-                var tile = new Grid { Children = { Card(filtered[index]) } };
+                var tile = new Grid { Children = { Card(filtered[index], fillWidth: true) } };
                 results.Children.Add(tile);
                 AnimateSearchElement(tile, Math.Min(index, 10) * 24 + 30);
             }
@@ -640,7 +640,7 @@ public sealed partial class MainWindow
         }
     }
 
-    private Button Card(Movie title, WatchProgress? progress = null, bool landscape = false)
+    private Button Card(Movie title, WatchProgress? progress = null, bool landscape = false, bool fillWidth = false)
     {
         var cover = new Grid { Height = landscape ? 134 : 211, CornerRadius = new CornerRadius(9), Background = ArtworkPlaceholder };
         var fallback = new TextBlock { Text = title.Title, FontSize = 18, Margin = new Thickness(10), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Bottom };
@@ -650,8 +650,17 @@ public sealed partial class MainWindow
         cover.Children.Add(poster);
         if (progress is { Watched: false })
             cover.Children.Add(new ProgressBar { Value = Math.Clamp(progress.Position * 100000 / progress.Duration, 0, 100), VerticalAlignment = VerticalAlignment.Bottom });
-        var body = new StackPanel { Spacing = 5, Width = landscape ? 238 : 153 };
-        body.Children.Add(cover);
+        var body = new StackPanel { Spacing = 5 };
+        if (fillWidth)
+        {
+            cover.Width = 153;
+            body.Children.Add(new Viewbox { Child = cover, Stretch = Stretch.Uniform });
+        }
+        else
+        {
+            body.Width = landscape ? 238 : 153;
+            body.Children.Add(cover);
+        }
         body.Children.Add(new TextBlock { Text = title.Title, TextTrimming = TextTrimming.CharacterEllipsis, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
         var meta = progress is { Title.IsSeries: true }
             ? $"S{progress.Title.SeasonNumber} · E{progress.Title.EpisodeNumber}" : title.Year + (title.IsSeries ? " · Series" : "");
@@ -666,6 +675,11 @@ public sealed partial class MainWindow
         }
         body.Children.Add(new TextBlock { Text = meta, FontSize = 12, Foreground = new SolidColorBrush(Colors.Silver) });
         var button = new Button { Content = body, Padding = new Thickness(0), Background = null, BorderThickness = new Thickness(0), RenderTransform = new TranslateTransform() };
+        if (fillWidth)
+        {
+            button.HorizontalAlignment = HorizontalAlignment.Stretch;
+            button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        }
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, progress?.Title.PlaybackTitle ?? title.Title);
         button.PointerEntered += (_, _) => AnimateCard(button, -4);
         button.PointerExited += (_, _) => AnimateCard(button, 0);

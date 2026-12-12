@@ -13,7 +13,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\Nightframe.ico</ApplicationIcon>
-    <Version>1.2.18</Version>
+    <Version>1.2.19</Version>
     <DefaultItemExcludes>$(DefaultItemExcludes);installer/**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>

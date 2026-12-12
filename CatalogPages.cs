@@ -133,7 +133,7 @@ public sealed partial class MainWindow
         };
         Shelves.Children.Add(back);
         Shelves.Children.Add(Heading(title));
-        var tiles = new VariableSizedWrapGrid { Orientation = Orientation.Horizontal, ItemWidth = 169, ItemHeight = 265 };
+        var tiles = new PosterGrid();
         Shelves.Children.Add(tiles);
         var seen = new HashSet<string>();
         void Append(Movie[] titles)
@@ -142,7 +142,7 @@ public sealed partial class MainWindow
             foreach (var movie in titles)
             {
                 if (!seen.Add(movie.TitleKey)) continue;
-                var tile = new Grid { Children = { Card(movie) } };
+                var tile = new Grid { Children = { Card(movie, fillWidth: true) } };
                 tiles.Children.Add(tile);
                 AnimateSearchElement(tile, Math.Min(delay++, 10) * 20);
             }

@@ -129,7 +129,7 @@ public sealed partial class MainWindow
         foreach (var section in sections)
         {
             Shelves.Children.Add(Heading(section.Title));
-            var grid = new VariableSizedWrapGrid { Orientation = Orientation.Horizontal, ItemWidth = 169, ItemHeight = 286 };
+            var grid = new PosterGrid();
             Shelves.Children.Add(grid);
             foreach (var entry in section.Films)
             {
@@ -168,7 +168,7 @@ public sealed partial class MainWindow
         Children =
         {
             new TextBlock { Text = $"{index:00}", Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 235, 194, 130)) },
-            Card(movie)
+            Card(movie, fillWidth: true)
         }
     };
 }
