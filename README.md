@@ -14,14 +14,14 @@
 
 ## Inside Nightframe
 
-<a href="docs/readme/catalog.jpg"><img src="docs/readme/catalog.jpg" width="1366" alt="Nightframe’s New &amp; Popular page with title bar search and rows for Trending this week and Now playing"></a>
+<a href="docs/readme/top-rated-films.jpg"><img src="docs/readme/top-rated-films.jpg" width="1366" alt="Nightframe’s Top Rated Masterpieces category with a full-width poster grid and search in the title bar"></a>
 
-*New & Popular brings together trending releases, now-playing films, and series on air. The title bar keeps search within reach as you browse.*
+*Open a shelf such as Top Rated Masterpieces to browse the full category. The poster grid adapts to the window width, with search in the title bar.*
 
 | Explore collections | Open a title |
 | --- | --- |
-| [![The Explore collections gallery with cards for Marvel, DC, Harry Potter, The Lord of the Rings, and other franchises](docs/readme/collections.jpg)](docs/readme/collections.jpg) | [![The Wildwood detail panel with a faded backdrop, poster, synopsis, cast, trailer button, and related films](docs/readme/details.jpg)](docs/readme/details.jpg) |
-| Launch a collection from Search to browse its films in order. | See the artwork and synopsis as the panel opens, then explore trailers, episodes, and related titles. |
+| [![Nightframe’s Marvel Cinematic Universe guide with numbered Phase One films in theatrical release order](docs/readme/marvel-release-order.jpg)](docs/readme/marvel-release-order.jpg) | [![The Naked Gun’s Jellyfin details panel with a poster, backdrop, synopsis, cast, and Play film button](docs/readme/jellyfin-movie-details.jpg)](docs/readme/jellyfin-movie-details.jpg) |
+| Open a franchise from Search to browse its films in release order. | Open a Jellyfin movie to see its artwork, synopsis, and cast, then choose Play or Resume. |
 
 | Browse Jellyfin | Search both libraries |
 | --- | --- |
