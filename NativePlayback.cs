@@ -51,7 +51,8 @@ public sealed partial class MainWindow
         PlayerView.Visibility = Visibility.Visible;
         RefreshWindowFrame();
         PlayerBack.Focus(FocusState.Programmatic);
-        ShowPlaybackOpening(title, title.Personal?.Server is not null ? "Contacting Jellyfin…" : "Opening video…");
+        ShowPlaybackOpening(title, transcode ? "Requesting a Jellyfin compatibility stream…" :
+            title.Personal?.Server is not null ? "Contacting Jellyfin…" : "Opening video…");
         UpdateNativePlayState(MediaPlaybackState.Opening);
         try
         {
@@ -82,7 +83,7 @@ public sealed partial class MainWindow
                 media = media with { Source = sourceId + ":" + item.Etag, Length = version?.RunTimeTicks ?? item.RunTimeTicks ?? 0 };
                 source = MediaSource.CreateFromUri(server.Stream(item.Id, sourceId, transcode ? nativeSession : null));
             }
-            PlaybackOpeningText.Text = PlayerStatus.Text = "Waiting for video…";
+            PlaybackOpeningText.Text = PlayerStatus.Text = transcode ? "Waiting for transcoded video…" : "Waiting for video…";
             nativeSource = source;
             playing = title with { Personal = media };
             var current = new MediaPlayer { AutoPlay = false };

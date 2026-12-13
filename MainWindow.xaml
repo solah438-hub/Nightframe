@@ -18,7 +18,7 @@
         </Grid.KeyboardAccelerators>
         <Grid.Resources>
             <DataTemplate x:Key="ShelfCardTemplate">
-                <ContentControl HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+                <ContentControl HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top"/>
             </DataTemplate>
             <LinearGradientBrush x:Key="DetailGradient" StartPoint="0,0" EndPoint="0,1">
                 <GradientStop Color="#00121B1E" Offset="0.24"/>

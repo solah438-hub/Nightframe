@@ -85,11 +85,7 @@ public sealed partial class MainWindow
             IsHitTestVisible = false, Visibility = Visibility.Collapsed
         };
         cover.Children.Add(badge);
-        var actions = new Grid
-        {
-            ColumnSpacing = 5, Visibility = Visibility.Collapsed,
-            ColumnDefinitions = { new ColumnDefinition(), new ColumnDefinition() }
-        };
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Visibility = Visibility.Collapsed };
         var sources = new StackPanel { Spacing = 5, Children = { card, actions } };
         var revision = 0;
         var refreshButtons = new List<Action>(2);
@@ -116,10 +112,8 @@ public sealed partial class MainWindow
             var stream = title.Personal is null ? title : ToCatalogSource(title);
             if (stream is { IsSeries: false })
                 actions.Children.Add(SourceButton(stream, local, "Stream", "Stream", server));
-            var jellyfinButton = SourceButton(local, stream, "Jellyfin", title.IsSeries ? "Browse Jellyfin episodes for" : "Play from Jellyfin", server);
-            if (actions.Children.Count > 0) Grid.SetColumn(jellyfinButton, 1);
-            else Grid.SetColumnSpan(jellyfinButton, 2);
-            actions.Children.Add(jellyfinButton);
+            actions.Children.Add(SourceButton(local, stream, "Jellyfin",
+                title.IsSeries ? "Browse Jellyfin episodes for" : "Play from Jellyfin", server));
             actions.Visibility = Visibility.Visible;
             SourceHistoryChanged -= RefreshButtons;
             SourceHistoryChanged += RefreshButtons;
@@ -130,12 +124,13 @@ public sealed partial class MainWindow
         {
             var button = new Button
             {
-                FontSize = 12, Padding = new Thickness(4, 5, 4, 5), MinWidth = 0, MinHeight = 34,
-                HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center
+                FontSize = 11, Padding = new Thickness(6, 3, 6, 3), MinWidth = 0, MinHeight = 26,
+                HorizontalContentAlignment = HorizontalAlignment.Center
             };
             void Refresh()
             {
-                button.Content = SourceProgress(source) is { } progress ? $"{label}\n{PlaybackTime(progress.Position)}" : label;
+                button.Content = SourceProgress(source) is { } progress
+                    ? $"{label} {PlaybackTime(progress.Position)}" : label;
                 var accessibleLabel = SourceLabel(source, $"{action} {title.Title}");
                 AutomationProperties.SetName(button, accessibleLabel);
                 ToolTipService.SetToolTip(button, accessibleLabel);
