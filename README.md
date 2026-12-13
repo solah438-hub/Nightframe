@@ -14,23 +14,28 @@
 
 ## Inside Nightframe
 
-<a href="docs/readme/catalog.jpg"><img src="docs/readme/catalog.jpg" width="1215" alt="Nightframe’s New &amp; Popular screen showing Trending this week and Now playing poster shelves"></a>
+<a href="docs/readme/catalog.jpg"><img src="docs/readme/catalog.jpg" width="1366" alt="Nightframe’s New &amp; Popular page with title bar search and rows for Trending this week and Now playing"></a>
 
-*New & Popular puts trending releases, now-playing films, and series on air in one place.*
+*New & Popular brings together trending releases, now-playing films, and series on air. The title bar keeps search within reach as you browse.*
 
 | Explore collections | Open a title |
 | --- | --- |
-| [![Nightframe’s collection grid on the charcoal plaster background](docs/readme/collections.jpg)](docs/readme/collections.jpg) | [![Tantara’s poster and title overlapping the faded banner above the synopsis and episode controls](docs/readme/details.jpg)](docs/readme/details.jpg) |
+| [![The Explore collections gallery with cards for Marvel, DC, Harry Potter, The Lord of the Rings, and other franchises](docs/readme/collections.jpg)](docs/readme/collections.jpg) | [![The Wildwood detail panel with a faded backdrop, poster, synopsis, cast, trailer button, and related films](docs/readme/details.jpg)](docs/readme/details.jpg) |
 | Launch a collection from Search to browse its films in order. | See the artwork and synopsis as the panel opens, then explore trailers, episodes, and related titles. |
+
+| Browse Jellyfin | Search both libraries |
+| --- | --- |
+| [![Jellyfin’s movie library with themed Movies and Series buttons and server-only search in the title bar](docs/readme/jellyfin.jpg)](docs/readme/jellyfin.jpg) | [![Search results for Hercules with a Jellyfin badge on the server copy and TMDB results beside it](docs/readme/search.jpg)](docs/readme/search.jpg) |
+| Switch between movies and series. Open a movie’s details or choose a season inside a series. | Enable **Include Jellyfin in global search** to see server matches alongside the TMDB catalog. |
 
 ## Features
 
 ### Discover and organize
 
 - **Home and catalog** feature a rotating hero and horizontal, scrollable shelves. Open any shelf as a full page. Films and Series include configurable rows for top-rated titles, action, sci-fi, Korean, Japanese, Chinese, British, period, crime, anime, and binge-worthy TV where applicable.
-- **Search and collections** cover TMDB films and series, with filters for format, genre, year, and rating. Browse franchise collections or open the Marvel and DC theatrical release guides.
-- **Movie and series details** show posters, backdrops, synopsis, ratings, cast, trailers, and connected films in release order. Titles outside a collection show similar recommendations. Choose a season and switch episodes between list and grid.
-- **My Nightframe** keeps My List, Continue Watching, and Watch History. Playback position survives restarts. Start over, mark a title watched, remove it from history, or continue to the next available episode.
+- **Title bar search** covers TMDB films and series, with filters for format, genre, year, and rating. Browse franchise collections or open the Marvel and DC theatrical release guides. Global search can also include Jellyfin, with a badge on each server result.
+- **Movie and series details** show posters, backdrops, synopses, ratings, and cast where available. TMDB titles include trailers, films in the same collection ordered by release, or similar recommendations. Jellyfin movie posters open a details panel with Play or Resume. Series open by season, with list and grid episode layouts.
+- **My Nightframe** keeps My List, Continue Watching, and Watch History. Playback positions for catalog and personal media survive restarts. Start over, mark a title watched, remove it from history, or continue to the next available catalog episode.
 
 ### Play and personalize
 
@@ -44,9 +49,9 @@
 
 ### Make it yours
 
-- **Interface** includes themed WinUI controls, animated Lucide icons, artwork placeholders, and a category-based Settings page. Control shelf visibility, horizontal mouse-wheel scrolling, hero rotation, trailer previews, and other playback preferences.
+- **Interface** includes a custom title bar with maximize and restore on double-click, responsive poster grids, animated Lucide icons, artwork placeholders, and category-based Settings. Control shelf visibility, horizontal mouse-wheel scrolling, hero rotation, trailer previews, and other playback preferences.
 - **Appearance** offers Nightframe Gold, Midnight Blue, and Oxblood. Choose a local image under **Settings → Appearance** to customize Home, Search, and title details, or restore the charcoal plaster texture.
-- **Cache** keeps catalog snapshots and artwork across restarts. Home loads before the splash fades, then Series, Films, and New & Popular preload in the background. Right-click and choose **Refresh Page** to reload the current view, or use **Reload Cache** for the shared cache.
+- **Cache** keeps TMDB catalog snapshots, Jellyfin library pages and episode metadata, and artwork across restarts. Home loads before the splash fades, then other catalog pages warm in the background. Right-click and choose **Refresh Page** to reload the current view, or use **Reload Cache** for the shared cache.
 - **Updates** check GitHub every 24 hours and on demand. Downloads support pause, resume, and automatic retries. Nightframe verifies the setup’s SHA-256 digest, saves your playback position, closes for the themed updater, and reopens when setup finishes.
 
 ## Install
@@ -58,7 +63,7 @@ Nightframe requires Windows 10 version 1809 or later, or Windows 11, on x64, plu
 3. Open [Nightframe Setup](https://github.com/solah438-hub/Nightframe/releases/latest/download/Nightframe-Setup-x64.exe), paste your credential into the masked field, and select **Verify and continue**. **TMDB key guide** opens the instructions inside setup.
 4. Choose the install folder and shortcuts. Setup saves the verified credential in Windows Credential Manager. You can change it in **Settings → TMDB and cache**.
 
-To check for an update before the next automatic check, go to **Settings → Nightframe updates**.
+To check for an update before the next automatic check, go to **Settings → Updates**.
 
 ## Personal media setup
 

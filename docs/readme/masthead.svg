@@ -1,46 +1,41 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="228" viewBox="0 0 1120 228">
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="208" viewBox="0 0 1120 208">
   <title>Nightframe for Windows</title>
   <defs>
-    <linearGradient id="night" x2="1" y2="1">
-      <stop stop-color="#0d1416"/>
-      <stop offset=".58" stop-color="#152123"/>
-      <stop offset="1" stop-color="#172328"/>
-    </linearGradient>
-    <linearGradient id="gold" x2="1" y2="1">
-      <stop stop-color="#f5dbad"/>
-      <stop offset="1" stop-color="#c58748"/>
-    </linearGradient>
-    <radialGradient id="glow">
-      <stop stop-color="#e8ab63" stop-opacity=".27"/>
-      <stop offset="1" stop-color="#e8ab63" stop-opacity="0"/>
+    <clipPath id="frame"><rect x="1" y="1" width="1118" height="206" rx="20"/></clipPath>
+    <radialGradient id="light" cx=".77" cy=".31" r=".62">
+      <stop stop-color="#392820"/>
+      <stop offset=".72" stop-color="#141012"/>
+      <stop offset="1" stop-color="#09090a"/>
     </radialGradient>
-    <clipPath id="card"><rect x="1" y="1" width="1118" height="226" rx="23"/></clipPath>
+    <linearGradient id="gold" x2="1" y2="1">
+      <stop stop-color="#f3d2a3"/>
+      <stop offset="1" stop-color="#c48e54"/>
+    </linearGradient>
+    <pattern id="grain" width="11" height="11" patternUnits="userSpaceOnUse">
+      <path d="M1 2h1m4 6h1m3-4h1" stroke="#eac490" stroke-opacity=".07"/>
+      <path d="M3 5h1m4-4h1m2 9h1" stroke="#fff" stroke-opacity=".035"/>
+    </pattern>
   </defs>
-  <g clip-path="url(#card)">
-    <rect width="1120" height="228" fill="url(#night)"/>
-    <ellipse cx="931" cy="112" rx="300" ry="152" fill="url(#glow)"/>
-    <g fill="none" stroke="#95b2ae" stroke-opacity=".19">
-      <path d="M540 194 677 164 745 173 861 103 927 132 1005 92 1120 126"/>
-      <path d="M540 209 688 182 747 190 862 123 926 152 1007 116 1120 145"/>
-      <path d="M580 228 701 199 754 208 865 144 924 171 1011 138 1120 162"/>
-      <path d="M725 228 767 226 868 164 921 190 1015 158 1120 180"/>
-      <circle cx="932" cy="114" r="94"/>
-      <circle cx="932" cy="114" r="72"/>
-      <circle cx="932" cy="114" r="54"/>
+  <g clip-path="url(#frame)">
+    <rect width="1120" height="208" fill="url(#light)"/>
+    <rect width="1120" height="208" fill="url(#grain)"/>
+    <g fill="none" stroke="url(#gold)">
+      <rect x="701" y="35" width="372" height="138" rx="16" opacity=".22"/>
+      <rect x="718" y="49" width="338" height="110" rx="12" opacity=".13"/>
+      <path d="M742 84v-20h21m269 20v-20h-21m-269 60v20h21m269-20v20h-21" stroke-width="2" opacity=".7"/>
+      <path d="M720 104h77m180 0h79" stroke-dasharray="3 6" opacity=".34"/>
     </g>
-    <g fill="#eac68b">
-      <circle cx="763" cy="52" r="1.6"/><circle cx="1040" cy="41" r="1.4"/>
-      <circle cx="1076" cy="70" r="1.2"/><circle cx="812" cy="83" r="1"/>
-      <circle cx="683" cy="68" r="1.8"/>
+    <g transform="translate(847 64)">
+      <rect width="80" height="80" rx="18" fill="#131315" stroke="#624934"/>
+      <g fill="none" stroke="url(#gold)" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M22 36h36v16a7 7 0 0 1-7 7H29a7 7 0 0 1-7-7V36Z"/>
+        <path d="m22 36-3-11 34-9 3 11-34 9Zm6-14 8 10m7-14 8 10"/>
+      </g>
+      <path d="m37 42 9 5-9 5Z" fill="#f3d2a3"/>
     </g>
-    <g transform="translate(864 62)">
-      <rect width="136" height="104" rx="24" fill="#10191b" stroke="#ac865b" stroke-width="1.5"/>
-      <path d="M30 49V35h15m61 14V35H91M30 62v14h15m61-14v14H91" fill="none" stroke="url(#gold)" stroke-width="2.8" stroke-linecap="round"/>
-      <path d="M62 41 82 55 62 69Z" fill="url(#gold)"/>
-    </g>
-    <text x="52" y="63" fill="#eac68b" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" letter-spacing="3.5">MOVIES &amp; TV ON WINDOWS</text>
-    <text x="47" y="139" fill="#f4f3eb" font-family="Segoe UI, Arial, sans-serif" font-size="79" font-weight="700" letter-spacing="-3">Nightframe</text>
-    <text x="53" y="181" fill="#c2d2cf" font-family="Segoe UI, Arial, sans-serif" font-size="22">Browse TMDB, keep a watchlist, and play your own library.</text>
+    <text x="48" y="59" fill="#dfb77b" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" letter-spacing="3">WINUI 3 FOR WINDOWS</text>
+    <text x="44" y="128" fill="#faf5ef" font-family="Segoe UI, Arial, sans-serif" font-size="76" font-weight="700" letter-spacing="-3">Nightframe</text>
+    <text x="48" y="166" fill="#d3c7bc" font-family="Segoe UI, Arial, sans-serif" font-size="21">Browse TMDB, your Jellyfin server, and local media.</text>
   </g>
-  <rect x="1" y="1" width="1118" height="226" rx="23" fill="none" stroke="#536564" stroke-width="1.5"/>
+  <rect x="1" y="1" width="1118" height="206" rx="20" fill="none" stroke="#534033"/>
 </svg>
