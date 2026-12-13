@@ -142,16 +142,60 @@ public sealed partial class MainWindow
                     return;
                 }
             }
-            var type = title.IsSeries ? "tv" : "movie";
-            var related = await catalog.RecommendationsAsync(title, cancellation);
-            if (!related.Any(movie => movie.Id != title.Id && movie.MediaType == type))
-                related = await catalog.TitlesAsync($"{type}/{title.Id}/similar", type, cancellation);
-            var matches = related.Where(movie => movie.Id != title.Id && movie.MediaType == type)
-                .DistinctBy(movie => movie.TitleKey).ToArray();
-            if (!cancellation.IsCancellationRequested && matches.Length > 0)
-                AddShelf(CollectionShelves, title.IsSeries ? "Series like this" : "Movies like this", matches);
+            ShowRecommendationShelf(title, await CatalogRelatedAsync(title, cancellation), cancellation);
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
         catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or System.Text.Json.JsonException) { }
+    }
+
+    private async Task<Movie[]> CatalogRelatedAsync(Movie title, CancellationToken cancellation)
+    {
+        var type = title.IsSeries ? "tv" : "movie";
+        var related = await catalog.RecommendationsAsync(title, cancellation);
+        if (!related.Any(movie => movie.Id != title.Id && movie.MediaType == type))
+            related = await catalog.TitlesAsync($"{type}/{title.Id}/similar", type, cancellation);
+        return related.Where(movie => movie.Id != title.Id && movie.MediaType == type)
+            .DistinctBy(movie => movie.TitleKey).ToArray();
+    }
+
+    private void ShowRecommendationShelf(Movie title, Movie[] matches, CancellationToken cancellation)
+    {
+        if (!cancellation.IsCancellationRequested && matches.Length > 0)
+            AddShelf(CollectionShelves, title.IsSeries ? "Series like this" : "Movies like this", matches);
+    }
+
+    private async Task LoadJellyfinRecommendationsAsync(JellyfinConnection server, Movie title, CancellationToken cancellation)
+    {
+        var local = GetLocalAsync();
+        var remote = GetCatalogAsync();
+        await Task.WhenAll(local, remote);
+        if (cancellation.IsCancellationRequested || server != Jellyfin()) return;
+
+        var recommendations = JellyfinTitleIndex.Merge(await remote, await local, server);
+        // Leave room for suggestions from the server on a shelf with a fixed card limit.
+        var available = recommendations.Where(movie => movie.Personal is not null || movie.JellyfinMatch.HasValue);
+        var catalogOnly = recommendations.Where(movie => movie.Personal is null && !movie.JellyfinMatch.HasValue);
+        ShowRecommendationShelf(title, [.. available, .. catalogOnly], cancellation);
+
+        async Task<Movie[]> GetLocalAsync()
+        {
+            if (title.Personal is not { } source) return [];
+            try
+            {
+                var type = title.IsSeries ? "Series" : "Movie";
+                var page = await server.SimilarAsync(source.Item, cancellation);
+                return page.Items.Where(item => item.Id != Guid.Empty && item.Id != source.Item && item.Type == type)
+                    .DistinctBy(item => item.Id).Select(item => JellyfinTitle(server, item))
+                    .Where(item => title.Id <= 0 || item.Id != title.Id).ToArray();
+            }
+            catch (Exception ex) when (IsJellyfinMetadataError(ex)) { return []; }
+        }
+
+        async Task<Movie[]> GetCatalogAsync()
+        {
+            if (ToCatalogSource(title) is not { } source) return [];
+            try { return await CatalogRelatedAsync(source, cancellation); }
+            catch (Exception ex) when (IsJellyfinMetadataError(ex)) { return []; }
+        }
     }
 }

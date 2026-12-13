@@ -317,7 +317,8 @@ public sealed partial class MainWindow
             }
             var personalMatches = await jellyfinLookup;
             if (token.IsCancellationRequested || inputToken?.IsCancellationRequested == true) return;
-            Movie[] matches = personalMatches is { Length: > 0 } ? [.. personalMatches, .. catalogMatches] : catalogMatches;
+            var matches = personalMatches is { Length: > 0 } && server is not null && server == Jellyfin()
+                ? JellyfinTitleIndex.Merge(catalogMatches, personalMatches, server) : catalogMatches;
             AddSearchResults(query, matches);
             if (personalMatches is null) status = (status + " Jellyfin search is unavailable.").Trim();
             SetStatus(status.Length > 0 ? status : matches.Length == 0 ? "No films or series found." : "");
@@ -424,7 +425,7 @@ public sealed partial class MainWindow
             for (var index = 0; index < filtered.Length; index++)
             {
                 var title = filtered[index];
-                var tile = new Grid { Children = { Card(title, fillWidth: true, showJellyfinBadge: title.Personal?.Server is not null) } };
+                var tile = new Grid { Children = { Card(title, fillWidth: true) } };
                 results.Children.Add(tile);
                 AnimateSearchElement(tile, Math.Min(index, 10) * 24 + 30);
             }
@@ -664,8 +665,7 @@ public sealed partial class MainWindow
         }
     }
 
-    private Button Card(Movie title, WatchProgress? progress = null, bool landscape = false, bool fillWidth = false,
-        bool showJellyfinBadge = false)
+    private FrameworkElement Card(Movie title, WatchProgress? progress = null, bool landscape = false, bool fillWidth = false)
     {
         var cover = new Grid { Height = landscape ? 134 : 211, CornerRadius = new CornerRadius(9), Background = ArtworkPlaceholder };
         var fallback = new TextBlock { Text = title.Title, FontSize = 18, Margin = new Thickness(10), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Bottom };
@@ -673,19 +673,6 @@ public sealed partial class MainWindow
         var poster = new Image { Stretch = Stretch.UniformToFill };
         SetArtwork(poster, landscape ? title.BackdropUri ?? title.PosterUri : title.PosterUri);
         cover.Children.Add(poster);
-        if (showJellyfinBadge)
-        {
-            cover.Children.Add(new Border
-            {
-                HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
-                Margin = new Thickness(8), Padding = new Thickness(8, 4, 8, 4), CornerRadius = new CornerRadius(6),
-                Background = new SolidColorBrush(ColorOf(0x141117)),
-                BorderBrush = new SolidColorBrush(ColorOf(0x716493)), BorderThickness = new Thickness(1),
-                Child = new TextBlock { Text = "Jellyfin", FontSize = 11, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-                    Foreground = new SolidColorBrush(ColorOf(0xECE4FF)) },
-                IsHitTestVisible = false
-            });
-        }
         if (progress is { Watched: false })
             cover.Children.Add(new ProgressBar { Value = Math.Clamp(progress.Position * 100000 / progress.Duration, 0, 100), VerticalAlignment = VerticalAlignment.Bottom });
         var body = new StackPanel { Spacing = 5 };
@@ -718,8 +705,7 @@ public sealed partial class MainWindow
             button.HorizontalAlignment = HorizontalAlignment.Stretch;
             button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
         }
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button,
-            (progress?.Title.PlaybackTitle ?? title.Title) + (showJellyfinBadge ? ", on Jellyfin" : ""));
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, progress?.Title.PlaybackTitle ?? title.Title);
         button.PointerEntered += (_, _) => AnimateCard(button, -4);
         button.PointerExited += (_, _) => AnimateCard(button, 0);
         button.Click += async (_, _) =>
@@ -728,7 +714,7 @@ public sealed partial class MainWindow
             await ShowMovieAsync(title, progress);
         };
         button.ContextFlyout = TitleContextMenu(title, progress);
-        return button;
+        return title.Personal is { Server: null } ? button : CardSources(title, button, cover);
     }
 
     private void RenderPersonalShelves()

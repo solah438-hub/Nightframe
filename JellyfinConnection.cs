@@ -33,7 +33,8 @@ internal sealed class JellyfinConnection(string url, Guid userId, string token)
         int? IndexNumber, long? RunTimeTicks, UserData? UserData,
         Dictionary<string, Dictionary<string, Trickplay>>? Trickplay, string? Etag, MediaSource[]? MediaSources,
         string? Overview, int? ProductionYear, string[]? BackdropImageTags,
-        string[]? Genres, string[]? Taglines, Person[]? People, double? CommunityRating);
+        string[]? Genres, string[]? Taglines, Person[]? People, double? CommunityRating, ProviderIds? ProviderIds);
+    internal record ProviderIds(string? Tmdb, string? Imdb);
     internal record Person(string Name, string? Role, string Type);
     internal enum LibraryCategory { Movie, Series }
     internal record MediaSource(string Id, long? RunTimeTicks);
@@ -119,8 +120,25 @@ internal sealed class JellyfinConnection(string url, Guid userId, string token)
 
     internal Task<ItemsResponse> ListAsync(LibraryCategory category, int offset, string query, CancellationToken ct,
         bool refresh = false) => BrowseAsync(
-        $"Items?userId={UserId:N}&recursive=true&includeItemTypes={category}&fields=Overview,Genres&sortBy=SortName&limit=48&startIndex={offset}&searchTerm={Uri.EscapeDataString(query)}",
+        $"Items?userId={UserId:N}&recursive=true&includeItemTypes={category}&fields=Overview,Genres,ProviderIds&sortBy=SortName&limit=48&startIndex={offset}&searchTerm={Uri.EscapeDataString(query)}",
         ct, refresh, search: query.Length > 0);
+
+    internal Task<ItemsResponse> SimilarAsync(Guid item, CancellationToken ct) =>
+        BrowseAsync($"Items/{item:N}/Similar?userId={UserId:N}&limit=24&fields=Overview,Genres,ProviderIds", ct);
+
+    internal async Task<Item[]> AvailabilityAsync(CancellationToken ct, bool refresh)
+    {
+        var titles = new List<Item>();
+        for (var offset = 0; ;)
+        {
+            var page = await BrowseAsync(
+                $"Items?userId={UserId:N}&recursive=true&includeItemTypes=Movie,Series&fields=ProviderIds&enableImages=false&enableUserData=false&sortBy=SortName&enableTotalRecordCount=true&limit=250&startIndex={offset}",
+                ct, refresh).ConfigureAwait(false);
+            titles.AddRange(page.Items);
+            offset += page.Items.Length;
+            if (page.Items.Length == 0 || offset >= page.TotalRecordCount) return titles.ToArray();
+        }
+    }
 
     internal Task<ItemsResponse> SeasonsAsync(Guid series, CancellationToken ct) =>
         BrowseAsync($"Shows/{series:N}/Seasons?userId={UserId:N}&isMissing=false", ct);
@@ -130,7 +148,7 @@ internal sealed class JellyfinConnection(string url, Guid userId, string token)
 
     internal async Task<Item?> DetailsAsync(Guid item, CancellationToken ct)
     {
-        var page = await BrowseAsync($"Items?userId={UserId:N}&ids={item:N}&fields=Overview,Genres,Taglines,People", ct)
+        var page = await BrowseAsync($"Items?userId={UserId:N}&ids={item:N}&fields=Overview,Genres,Taglines,People,ProviderIds", ct)
             .ConfigureAwait(false);
         return page.Items.FirstOrDefault(result => result.Id == item);
     }

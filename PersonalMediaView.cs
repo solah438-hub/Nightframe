@@ -83,7 +83,8 @@ public sealed partial class MainWindow
         if (catalogLifetime.IsCancellationRequested || Jellyfin() is not { } server) return;
         var ct = catalogLifetime.Token;
         try { await Task.WhenAll(server.ListAsync(JellyfinConnection.LibraryCategory.Movie, 0, "", ct, refresh),
-            server.ListAsync(JellyfinConnection.LibraryCategory.Series, 0, "", ct, refresh)); }
+            server.ListAsync(JellyfinConnection.LibraryCategory.Series, 0, "", ct, refresh),
+            JellyfinAvailabilityAsync(server, refresh)); }
         catch (Exception ex) when (ex is HttpRequestException or JsonException or IOException or InvalidDataException or OperationCanceledException) { }
     }
 
@@ -239,7 +240,7 @@ public sealed partial class MainWindow
         films.Click += async (_, _) => { if (category != movies) { SelectCategory(movies); await LoadAsync(true); } };
         shows.Click += async (_, _) => { if (category != series) { SelectCategory(series); await LoadAsync(true); } };
         more.Click += async (_, _) => await LoadAsync(false);
-        refreshPage = () => LoadAsync(true, force: true);
+        refreshPage = () => Task.WhenAll(LoadAsync(true, force: true), JellyfinAvailabilityAsync(server, refresh: true));
         await LoadAsync(true, force: refresh);
     }
 
@@ -251,10 +252,11 @@ public sealed partial class MainWindow
         var isSeries = item.Type == "Series";
         var cast = item.People?.Where(person => person.Type is "Actor" or "GuestStar")
             .Select(person => new CastMember(person.Name, person.Role, null)).ToArray();
-        return new Movie(0, title, item.Overview, null, null, isSeries ? null : year, JellyfinMinutes(item) ?? 0,
+        int.TryParse(item.ProviderIds?.Tmdb, out var tmdbId);
+        return new Movie(tmdbId, title, item.Overview, null, null, isSeries ? null : year, JellyfinMinutes(item) ?? 0,
             Genres: item.Genres?.Select(name => new Genre(name)).ToArray(),
             Credits: cast is { Length: > 0 } ? new Credits(cast) : null,
-            MediaType: isSeries ? "tv" : null, FirstAir: isSeries ? year : null,
+            ImdbId: item.ProviderIds?.Imdb, MediaType: isSeries ? "tv" : "movie", FirstAir: isSeries ? year : null,
             Rating: item.CommunityRating ?? 0, Tagline: item.Taglines?.FirstOrDefault(),
             Personal: new PersonalMedia(null, server.Url, item.Id, item.Etag, Artwork: server.Poster(item.Id).AbsoluteUri,
                 BackgroundArtwork: item.BackdropImageTags is { Length: > 0 } ? server.Backdrop(item.Id).AbsoluteUri : null,

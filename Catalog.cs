@@ -20,6 +20,9 @@ internal sealed record Movie(
     [property: JsonPropertyName("belongs_to_collection")] CollectionReference? Collection = null,
     VideoList? Videos = null, PersonalMedia? Personal = null)
 {
+    [JsonIgnore]
+    internal (JellyfinConnection Server, Movie Title)? JellyfinMatch { get; init; }
+
     public string Year => (IsSeries ? FirstAir : Release) is { Length: >= 4 } date ? date[..4] : "";
     public bool IsSeries => MediaType == "tv";
     public string TitleKey => Personal?.Key ?? $"{(IsSeries ? "tv" : "movie")}:{Id}";

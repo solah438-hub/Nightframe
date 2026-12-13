@@ -70,6 +70,8 @@ public sealed partial class MainWindow
         seasonScrollAnchor = null;
         restoringSeasonScroll = false;
         detailResume = null;
+        alternateDetailSource = null;
+        DetailAlternatePlay.Visibility = Visibility.Collapsed;
         loadedEpisodes = [];
         DetailOverlay.Visibility = Visibility.Collapsed;
         DetailBackdrop.Tag = DetailPoster.Tag = null;
@@ -196,8 +198,13 @@ public sealed partial class MainWindow
                         if (title.BackdropUri is null) SetArtwork(DetailBackdrop, jellyfinDetails.BackdropUri);
                         if (title.PosterUri is null) SetArtwork(DetailPoster, jellyfinDetails.PosterUri);
                     }
+                    var source = selected ?? title;
+                    _ = UpdateDetailSourcesAsync(source, cancellation);
+                    _ = LoadJellyfinRecommendationsAsync(server, source, cancellation);
                     return;
                 }
+                _ = UpdateDetailSourcesAsync(title, cancellation);
+                _ = LoadJellyfinRecommendationsAsync(server, title, cancellation);
                 var lookupSeasons = server.SeasonsAsync(media.Item, cancellation);
                 if (!lookupSeasons.IsCompleted) SetSkeleton(DetailLoading, SkeletonLayout.Detail);
                 var serverSeasons = await lookupSeasons;
@@ -215,8 +222,10 @@ public sealed partial class MainWindow
             if (!lookup.IsCompleted) SetSkeleton(DetailLoading, SkeletonLayout.Detail);
             var details = await lookup;
             if (cancellation.IsCancellationRequested) return;
+            details = details with { JellyfinMatch = title.JellyfinMatch };
             selected = details;
             RenderDetails(details);
+            _ = UpdateDetailSourcesAsync(details, cancellation);
             if (title.BackdropUri is null) SetArtwork(DetailBackdrop, details.BackdropUri);
             if (title.PosterUri is null) SetArtwork(DetailPoster, details.PosterUri);
             _ = LoadConnectedMoviesAsync(details, cancellation);

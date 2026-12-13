@@ -33,8 +33,8 @@
 ### Discover and organize
 
 - **Home and catalog** feature a rotating hero and horizontal, scrollable shelves. Open any shelf as a full page. Films and Series include configurable rows for top-rated titles, action, sci-fi, Korean, Japanese, Chinese, British, period, crime, anime, and binge-worthy TV where applicable.
-- **Title bar search** covers TMDB films and series, with filters for format, genre, year, and rating. Browse franchise collections or open the Marvel and DC theatrical release guides. Global search can also include Jellyfin, with a badge on each server result.
-- **Movie and series details** show posters, backdrops, synopses, ratings, and cast where available. TMDB titles include trailers, films in the same collection ordered by release, or similar recommendations. Jellyfin movie posters open a details panel with Play or Resume. Series open by season, with list and grid episode layouts.
+- **Title bar search** covers TMDB films and series, with filters for format, genre, year, and rating. Browse franchise collections or open the Marvel and DC theatrical release guides. Matched movies use one poster with a Jellyfin badge and separate Stream and Jellyfin playback buttons. Global search can optionally include titles found only on your Jellyfin server.
+- **Movie and series details** show posters, backdrops, synopses, ratings, and cast where available. TMDB titles include trailers and films in the same collection ordered by release. TMDB and Jellyfin details can show similar movie and series recommendations. Series open by season, with list and grid episode layouts.
 - **My Nightframe** keeps My List, Continue Watching, and Watch History. Playback positions for catalog and personal media survive restarts. Start over, mark a title watched, remove it from history, or continue to the next available catalog episode.
 
 ### Play and personalize
