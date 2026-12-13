@@ -18,6 +18,38 @@ public sealed partial class MainWindow
     private bool confirmedPlaying;
     private int activeProvider = -1;
     private string? diagnosticFile;
+    private Microsoft.UI.Xaml.Media.Animation.Storyboard? playbackOpeningFade;
+
+    private void ShowPlaybackOpening(Movie title, string status)
+    {
+        playbackOpeningFade?.Stop();
+        playbackOpeningFade = null;
+        SetArtwork(PlaybackArtwork, title.BackdropUri ?? title.PosterUri);
+        PlaybackOpeningText.Text = PlayerStatus.Text = status;
+        PlaybackOpening.Opacity = 1;
+        PlaybackOpening.Visibility = Visibility.Visible;
+    }
+
+    private void HidePlaybackOpening(bool animate = false)
+    {
+        if (PlaybackOpening.Visibility != Visibility.Visible) return;
+        if (animate && playbackOpeningFade is not null) return;
+        if (animate && MotionEnabled)
+        {
+            var fade = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimation
+                { To = 0, Duration = TimeSpan.FromMilliseconds(200) };
+            Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(fade, PlaybackOpening);
+            Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(fade, "Opacity");
+            playbackOpeningFade = new Microsoft.UI.Xaml.Media.Animation.Storyboard { Children = { fade } };
+            playbackOpeningFade.Completed += (_, _) => HidePlaybackOpening();
+            playbackOpeningFade.Begin();
+            return;
+        }
+        playbackOpeningFade?.Stop();
+        playbackOpeningFade = null;
+        PlaybackOpening.Visibility = Visibility.Collapsed;
+        SetArtwork(PlaybackArtwork, null);
+    }
 
     private void PlayerOptionsOpening(object sender, object args)
     {
@@ -29,13 +61,14 @@ public sealed partial class MainWindow
 
     private async Task OpenPlayerAsync(Movie movie, WatchProgress? progress = null, bool restart = false)
     {
+        playbackDetail = CurrentDetailLocation() ?? (playing is not null ? playbackDetail : null);
         if (movie.Personal is not null)
         {
             await OpenNativePlayerAsync(movie, progress, restart);
             return;
         }
         ClosePlayer();
-        CloseDetails();
+        CloseDetails(preserveBack: true);
         playing = movie;
         resume = progress;
         attemptedProviders.Clear();
@@ -76,38 +109,32 @@ public sealed partial class MainWindow
     private void NextSourceClicked(object sender, RoutedEventArgs args) =>
         Provider.SelectedIndex = (Provider.SelectedIndex + 1) % ProviderNames.Length;
 
-    private void ClosePlayerClicked(object sender, RoutedEventArgs args)
+    private async void ClosePlayerClicked(object sender, RoutedEventArgs args)
     {
         ClosePlayer();
+        var location = playbackDetail;
+        playbackDetail = null;
+        if (location is not null)
+        {
+            restoringDetail = location;
+            await ShowMovieAsync(location.Title);
+            return;
+        }
         RestoreHomeFocus();
     }
 
     private async void NextEpisodeClicked(object sender, RoutedEventArgs args)
     {
         PlayerOptions.Hide();
-        if (playing is not { IsSeries: true, SeasonNumber: int season, EpisodeNumber: int episode } title) return;
+        if (playing is not { } title || playbackAttempt is not { } attempt) return;
+        var token = attempt.Token;
         NextEpisodeButton.IsEnabled = false;
         try
         {
-            var current = await catalog.SeasonAsync(title.Id, season, CancellationToken.None);
-            var next = current.Episodes.Where(item => item.Number > episode).OrderBy(item => item.Number).FirstOrDefault();
-            var nextSeason = season;
-            if (next is null)
-            {
-                var full = await catalog.DetailsAsync(title, CancellationToken.None);
-                var seasonAfter = (full.Seasons ?? []).Where(item => item.Number > season)
-                    .OrderBy(item => item.Number).FirstOrDefault();
-                if (seasonAfter is not null)
-                {
-                    nextSeason = seasonAfter.Number;
-                    var seasonDetails = await catalog.SeasonAsync(title.Id, nextSeason, CancellationToken.None);
-                    next = seasonDetails.Episodes.Where(item => item.Number > 0).OrderBy(item => item.Number).FirstOrDefault();
-                }
-            }
-            if (playing?.PlaybackKey != title.PlaybackKey) return;
-            if (next is null) { PlayerStatus.Text = "There’s no next episode in the catalog."; return; }
-            var upcoming = title.ForEpisode(nextSeason, next);
-            _ = OpenPlayerAsync(upcoming, history.FirstOrDefault(item => !item.Watched && item.Title.PlaybackKey == upcoming.PlaybackKey));
+            var next = upcomingEpisode ?? await FindNextEpisodeAsync(title, token);
+            if (token.IsCancellationRequested || playing?.PlaybackKey != title.PlaybackKey) return;
+            if (next is null) { PlayerStatus.Text = "No next episode is available."; return; }
+            await OpenPlayerAsync(next, SourceProgress(next));
         }
         catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or OperationCanceledException)
         {
@@ -118,6 +145,9 @@ public sealed partial class MainWindow
 
     private void ResetSource()
     {
+        upcomingEpisode = null;
+        UpNextCard.Visibility = Visibility.Collapsed;
+        HidePlaybackOpening();
         CloseNativeSource();
         HidePauseSynopsis();
         synopsisDismissed = false;
@@ -164,6 +194,7 @@ public sealed partial class MainWindow
         RefreshWindowFrame();
         RefreshHomeMotion();
         if (hadPlayback && destination != Home) RenderPersonalShelves();
+        if (hadPlayback) SourceHistoryChanged?.Invoke();
     }
 
     private async Task StartSourceAsync(int index)
@@ -180,12 +211,12 @@ public sealed partial class MainWindow
         playbackAttempt = current;
         var token = current.Token;
         confirmedPlaying = false;
-        PlayerStatus.Text = $"Connecting to {ProviderNames[index]}…";
+        ShowPlaybackOpening(movie, attemptedProviders.Count > 1
+            ? $"Trying {ProviderNames[index]}…" : $"Connecting to {ProviderNames[index]}…");
         LogProbe($"{ProviderNames[index]} connecting");
         var view = new WebView2();
         player = view;
         PlayerHost.Child = view;
-        SetSkeleton(PlayerLoading, SkeletonLayout.Player);
         try
         {
             Environment.SetEnvironmentVariable("WEBVIEW2_USER_DATA_FOLDER",
@@ -235,7 +266,7 @@ public sealed partial class MainWindow
                 : $"FailoverProbe.html?provider={index}&scenario={failoverProbe}";
             view.Source = new Uri($"{PlayerOrigin}/{route}");
             await Task.Delay(380, token);
-            SetSkeleton(PlayerLoading, null);
+            HidePlaybackOpening(animate: true);
             if (!confirmedPlaying) PlayerStatus.Text = $"Starting {ProviderNames[index]}… Press Play if prompted.";
             if (interactiveProbe && failoverProbe is null) _ = ClickProbePlayerAsync(view, token);
             await MonitorSourceAsync(token);
@@ -244,7 +275,7 @@ public sealed partial class MainWindow
         catch (Exception ex)
         {
             if (token.IsCancellationRequested) return;
-            SetSkeleton(PlayerLoading, null);
+            HidePlaybackOpening();
             PlayerStatus.Text = $"Could not open {ProviderNames[index]}. {ex.Message}";
             LogProbe(PlayerStatus.Text);
             await FailCurrentSourceAsync("The player could not start.");

@@ -19,6 +19,27 @@ public sealed partial class MainWindow
     private sealed record EpisodeCard(Movie Playback, int? Number, string Name, string? Overview,
         string? Artwork, int? Runtime);
     private EpisodeCard[] loadedEpisodes = [];
+    private sealed record DetailLocation(Movie Title, int? Season, int Layout, double Offset, ShelfPosition Shelf, bool ServerOnly);
+    private readonly Stack<DetailLocation> detailBack = new();
+    private DetailLocation? restoringDetail;
+    private DetailLocation? playbackDetail;
+    private ShelfPosition detailShelf = new();
+    private bool recommendationServerOnly;
+    private DetailLocation? CurrentDetailLocation() => selected is { } title && DetailOverlay.Visibility == Visibility.Visible
+        ? new(title, (SeasonPicker.SelectedItem as EpisodeSeason)?.Number, EpisodeLayoutPicker.SelectedIndex,
+            DetailScroll.VerticalOffset, detailShelf, recommendationServerOnly)
+        : null;
+
+    private void DetailScrollChanged(object sender, ScrollViewerViewChangedEventArgs args) =>
+        DetailCompactHeader.Visibility = DetailScroll.VerticalOffset >= DetailBanner.ActualHeight
+            ? Visibility.Visible : Visibility.Collapsed;
+
+    private void JumpToEpisodes(object sender, RoutedEventArgs args) => JumpToDetailSection(EpisodeSection);
+    private void JumpToRecommendations(object sender, RoutedEventArgs args) => JumpToDetailSection(CollectionShelves);
+
+    private void JumpToDetailSection(FrameworkElement section) =>
+        section.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0, VerticalOffset = 60,
+            AnimationDesired = MotionEnabled });
 
     private async void CloseDetailClicked(object sender, RoutedEventArgs args) => await DismissDetailsAsync();
     private async void DetailBackdropPressed(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs args)
@@ -53,8 +74,13 @@ public sealed partial class MainWindow
         }
     }
 
-    private void CloseDetails()
+    private void CloseDetails(bool preserveBack = false)
     {
+        if (!preserveBack)
+        {
+            detailBack.Clear();
+            restoringDetail = null;
+        }
         CloseTrailer();
         detailTrailer = null;
         detailRevision++;
@@ -87,6 +113,12 @@ public sealed partial class MainWindow
     private async Task DismissDetailsAsync()
     {
         if (dismissingDetails || DetailOverlay.Visibility != Visibility.Visible) return;
+        if (detailBack.TryPop(out var previous))
+        {
+            restoringDetail = previous;
+            await ShowMovieAsync(previous.Title);
+            return;
+        }
         dismissingDetails = true;
         DetailSheet.IsHitTestVisible = false;
         var revision = detailRevision;
@@ -113,7 +145,7 @@ public sealed partial class MainWindow
         };
         var slide = new DoubleAnimation
         {
-            From = opening ? 18 : offset, To = opening ? 0 : 14, Duration = duration,
+            From = FullMotion && opening ? 18 : offset, To = FullMotion && !opening ? 14 : 0, Duration = duration,
             EasingFunction = new CubicEase { EasingMode = opening ? EasingMode.EaseOut : EasingMode.EaseIn }
         };
         Storyboard.SetTarget(fade, DetailOverlay);
@@ -143,8 +175,13 @@ public sealed partial class MainWindow
             await OpenPlayerAsync(title, progress);
             return;
         }
-        ClosePlayer();
-        CloseDetails();
+        var restore = restoringDetail;
+        if (restore is null && CurrentDetailLocation() is { } previous) detailBack.Push(previous);
+        if (playing is not null) ClosePlayer();
+        CloseDetails(preserveBack: true);
+        detailShelf = restore?.Shelf ?? new ShelfPosition();
+        recommendationServerOnly = restore?.ServerOnly ?? false;
+        if (restore is not null) EpisodeLayoutPicker.SelectedIndex = restore.Layout;
         detailResume = progress is { Watched: false } ? progress :
             history.FirstOrDefault(item => !item.Watched && item.Title.TitleKey == title.TitleKey);
         selected = title;
@@ -153,6 +190,7 @@ public sealed partial class MainWindow
         DetailStatus.Text = "";
         EpisodeRows.Children.Clear();
         CollectionShelves.Children.Clear();
+        DetailCompactHeader.Visibility = JumpRecommendations.Visibility = Visibility.Collapsed;
         EpisodeRows.MinHeight = 0;
         SeasonPicker.ItemsSource = null;
         SetDetailAtmosphere(null);
@@ -214,7 +252,7 @@ public sealed partial class MainWindow
                     .ThenBy(item => item.Name)
                     .Select(item => new EpisodeSeason(item.IndexNumber, item.Name, item.Id)).ToArray();
                 SeasonPicker.ItemsSource = available;
-                SeasonPicker.SelectedItem = available.FirstOrDefault();
+                SeasonPicker.SelectedItem = available.FirstOrDefault(season => season.Number == restore?.Season) ?? available.FirstOrDefault();
                 if (available.Length == 0) DetailStatus.Text = "No seasons available.";
                 return;
             }
@@ -234,7 +272,7 @@ public sealed partial class MainWindow
                 var sorted = seasons.OrderBy(season => season.Number == 0).ThenBy(season => season.Number)
                     .Select(season => new EpisodeSeason(season.Number, season.Name)).ToArray();
                 SeasonPicker.ItemsSource = sorted;
-                SeasonPicker.SelectedItem = sorted.FirstOrDefault(season => season.Number == detailResume?.Title.SeasonNumber) ?? sorted[0];
+                SeasonPicker.SelectedItem = sorted.FirstOrDefault(season => season.Number == (restore?.Season ?? detailResume?.Title.SeasonNumber)) ?? sorted[0];
             }
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
@@ -247,16 +285,33 @@ public sealed partial class MainWindow
         {
             if (!cancellation.IsCancellationRequested)
             {
+                if (restore is not null)
+                {
+                    RestoreDetailOffset();
+                }
                 SetSkeleton(DetailLoading, null);
                 if (settings.AutoTrailer && detailTrailer is not null) _ = OpenTrailerAsync(true);
             }
         }
     }
 
+    private void RestoreDetailOffset()
+    {
+        if (restoringDetail is not { } location || location.Title.TitleKey != selected?.TitleKey) return;
+        DetailScroll.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (restoringDetail != location || selected?.TitleKey != location.Title.TitleKey) return;
+            DetailScroll.ChangeView(null, location.Offset, null, true);
+            if (DetailScroll.ScrollableHeight >= location.Offset - 1) restoringDetail = null;
+        });
+    }
+
     private void RenderDetails(Movie title)
     {
         SetDetailTrailer(title);
         DetailTitle.Text = title.Title;
+        DetailCompactTitle.Text = string.IsNullOrEmpty(title.Year) ? title.Title : $"{title.Title} · {title.Year}";
+        DetailJumpActions.Visibility = title.IsSeries ? Visibility.Visible : Visibility.Collapsed;
         DetailMeta.Text = TitleMeta(title);
         DetailTagline.Text = title.Tagline ?? "";
         DetailTagline.Visibility = DetailTagline.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -267,7 +322,8 @@ public sealed partial class MainWindow
         DetailPlay.Visibility = !title.IsSeries || detailResume is not null ? Visibility.Visible : Visibility.Collapsed;
         var format = title.Personal?.ItemType == "Episode" ? "episode" : "film";
         LucideMotion.SetButton(DetailPlay, "Play", detailResume is null ? $"Play {format}" :
-            title.IsSeries ? $"Resume S{detailResume.Title.SeasonNumber} E{detailResume.Title.EpisodeNumber}" : $"Resume {format}");
+            title.IsSeries ? $"Resume S{detailResume.Title.SeasonNumber} E{detailResume.Title.EpisodeNumber}" :
+            SourceLabel(title, $"Resume {format}"));
         EpisodeSection.Visibility = title.IsSeries ? Visibility.Visible : Visibility.Collapsed;
         UpdateMyListButton(title);
     }
@@ -335,6 +391,7 @@ public sealed partial class MainWindow
                         item.Overview, Movie.ImageUrl(item.Still, "w300"), item.Runtime)).ToArray();
             }
             RenderEpisodeLayout(anchor);
+            RestoreDetailOffset();
             DetailStatus.Text = loadedEpisodes.Length == 0 ? "No episodes available." : "";
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
@@ -370,7 +427,7 @@ public sealed partial class MainWindow
             ReplaceEpisodeRows([], anchor);
             return;
         }
-        if (settings.EpisodeLayout != 1)
+        if (EpisodeLayoutPicker.SelectedIndex != 1)
         {
             ReplaceEpisodeRows(loadedEpisodes.Select(item => BuildEpisode(item)), anchor);
             return;

@@ -161,7 +161,37 @@ public sealed partial class MainWindow
     private void ShowRecommendationShelf(Movie title, Movie[] matches, CancellationToken cancellation)
     {
         if (!cancellation.IsCancellationRequested && matches.Length > 0)
-            AddShelf(CollectionShelves, title.IsSeries ? "Series like this" : "Movies like this", matches);
+        {
+            var name = title.IsSeries ? "Series like this" : "Movies like this";
+            var row = new Microsoft.UI.Xaml.Controls.StackPanel { Spacing = 8 };
+            if (Jellyfin() is { } server)
+            {
+                var serverOnly = new Microsoft.UI.Xaml.Controls.CheckBox { Content = "On my server" };
+                serverOnly.Checked += async (_, _) =>
+                {
+                    recommendationServerOnly = true;
+                    var index = await JellyfinAvailabilityAsync(server);
+                    if (cancellation.IsCancellationRequested || server != Jellyfin() || serverOnly.IsChecked != true) return;
+                    row.Children.Clear();
+                    var local = matches.Where(item => item.Personal?.Server == server.Url ||
+                        item.JellyfinMatch?.Server == server || index?.Find(item) is not null).ToArray();
+                    if (local.Length > 0 && CreateShelf(name, local, position: detailShelf) is { } localShelf) row.Children.Add(localShelf);
+                    else row.Children.Add(new Microsoft.UI.Xaml.Controls.TextBlock { Text = "No recommendations on this server." });
+                };
+                serverOnly.Unchecked += (_, _) =>
+                {
+                    recommendationServerOnly = false;
+                    row.Children.Clear();
+                    if (CreateShelf(name, matches, position: detailShelf) is { } fullShelf) row.Children.Add(fullShelf);
+                };
+                CollectionShelves.Children.Add(serverOnly);
+                if (recommendationServerOnly) serverOnly.IsChecked = true;
+            }
+            if (!recommendationServerOnly && CreateShelf(name, matches, position: detailShelf) is { } shelf) row.Children.Add(shelf);
+            CollectionShelves.Children.Add(row);
+            JumpRecommendations.Visibility = Visibility.Visible;
+            RestoreDetailOffset();
+        }
     }
 
     private async Task LoadJellyfinRecommendationsAsync(JellyfinConnection server, Movie title, CancellationToken cancellation)
@@ -172,10 +202,7 @@ public sealed partial class MainWindow
         if (cancellation.IsCancellationRequested || server != Jellyfin()) return;
 
         var recommendations = JellyfinTitleIndex.Merge(await remote, await local, server);
-        // Leave room for suggestions from the server on a shelf with a fixed card limit.
-        var available = recommendations.Where(movie => movie.Personal is not null || movie.JellyfinMatch.HasValue);
-        var catalogOnly = recommendations.Where(movie => movie.Personal is null && !movie.JellyfinMatch.HasValue);
-        ShowRecommendationShelf(title, [.. available, .. catalogOnly], cancellation);
+        ShowRecommendationShelf(title, recommendations, cancellation);
 
         async Task<Movie[]> GetLocalAsync()
         {

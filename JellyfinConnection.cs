@@ -33,7 +33,8 @@ internal sealed class JellyfinConnection(string url, Guid userId, string token)
         int? IndexNumber, long? RunTimeTicks, UserData? UserData,
         Dictionary<string, Dictionary<string, Trickplay>>? Trickplay, string? Etag, MediaSource[]? MediaSources,
         string? Overview, int? ProductionYear, string[]? BackdropImageTags,
-        string[]? Genres, string[]? Taglines, Person[]? People, double? CommunityRating, ProviderIds? ProviderIds);
+        string[]? Genres, string[]? Taglines, Person[]? People, double? CommunityRating, ProviderIds? ProviderIds,
+        Guid? SeriesId = null);
     internal record ProviderIds(string? Tmdb, string? Imdb);
     internal record Person(string Name, string? Role, string Type);
     internal enum LibraryCategory { Movie, Series }
@@ -119,8 +120,8 @@ internal sealed class JellyfinConnection(string url, Guid userId, string token)
     };
 
     internal Task<ItemsResponse> ListAsync(LibraryCategory category, int offset, string query, CancellationToken ct,
-        bool refresh = false) => BrowseAsync(
-        $"Items?userId={UserId:N}&recursive=true&includeItemTypes={category}&fields=Overview,Genres,ProviderIds&sortBy=SortName&limit=48&startIndex={offset}&searchTerm={Uri.EscapeDataString(query)}",
+        bool refresh = false, int view = 0) => BrowseAsync(
+        $"Items?userId={UserId:N}&recursive=true&includeItemTypes={category}&fields=Overview,Genres,ProviderIds&sortBy={(view == 1 ? "DateCreated&sortOrder=Descending" : "SortName")}{(view == 2 ? "&filters=IsUnplayed" : view == 3 ? "&filters=IsResumable" : "")}&limit=48&startIndex={offset}&searchTerm={Uri.EscapeDataString(query)}",
         ct, refresh, search: query.Length > 0);
 
     internal Task<ItemsResponse> SimilarAsync(Guid item, CancellationToken ct) =>
@@ -169,8 +170,9 @@ internal sealed class JellyfinConnection(string url, Guid userId, string token)
     internal Task<Item> ItemAsync(Guid item, CancellationToken ct) =>
         GetAsync<Item>($"Items/{item:N}?userId={UserId:N}", ct);
 
-    internal Uri Stream(Guid item, string source) => new(new Uri(Url),
-        $"Videos/{item:N}/stream?static=true&mediaSourceId={Uri.EscapeDataString(source)}&ApiKey={Uri.EscapeDataString(Token)}");
+    internal Uri Stream(Guid item, string source, string? transcodeSession = null) => new(new Uri(Url),
+        $"Videos/{item:N}/stream{(transcodeSession is null ? "?static=true" :
+            $".mp4?static=false&videoCodec=h264&audioCodec=aac&enableAutoStreamCopy=false&maxWidth=1920&videoBitRate=8000000&playSessionId={transcodeSession}")}&mediaSourceId={Uri.EscapeDataString(source)}&ApiKey={Uri.EscapeDataString(Token)}");
 
     internal Uri Poster(Guid item) => new(new Uri(Url), $"Items/{item:N}/Images/Primary?maxWidth=342");
     internal Uri Backdrop(Guid item) => new(new Uri(Url), $"Items/{item:N}/Images/Backdrop?maxWidth=1280");
@@ -194,10 +196,12 @@ internal sealed class JellyfinConnection(string url, Guid userId, string token)
         return await response.Content.ReadAsByteArrayAsync(ct);
     }
 
-    internal async Task ReportAsync(string route, Guid item, string source, string session, long ticks, bool paused, CancellationToken ct)
+    internal async Task ReportAsync(string route, Guid item, string source, string session, long ticks, bool paused, CancellationToken ct,
+        bool transcoding = false)
     {
         using var request = Request(route, new { ItemId = item, PlaySessionId = session,
-            MediaSourceId = source, PositionTicks = ticks, IsPaused = paused, CanSeek = true, PlayMethod = "DirectPlay" });
+            MediaSourceId = source, PositionTicks = ticks, IsPaused = paused, CanSeek = true,
+            PlayMethod = transcoding ? "Transcode" : "DirectPlay" });
         using var response = await Client.SendAsync(request, ct);
         response.EnsureSuccessStatusCode();
     }

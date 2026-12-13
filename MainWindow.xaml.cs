@@ -69,6 +69,7 @@ public sealed partial class MainWindow : Window
         catch (IOException) { }
         catch (JsonException) { }
         LoadHistory();
+        LoadCustomLists();
         LoadPreferences();
         LoadSettings();
         UpdateJellyfinNavigation();
@@ -204,7 +205,7 @@ public sealed partial class MainWindow : Window
 
     private void AnimateCard(Button card, double offset)
     {
-        if (!MotionEnabled) return;
+        if (!FullMotion) return;
         var animation = new DoubleAnimation
         {
             To = offset, Duration = TimeSpan.FromMilliseconds(150),

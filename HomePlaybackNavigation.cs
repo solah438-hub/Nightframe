@@ -36,7 +36,7 @@ public sealed partial class MainWindow
     {
         var origin = homeReturnFocus;
         homeReturnFocus = null;
-        if (destination != Home || origin is not { IsLoaded: true }) return;
+        if (origin is not { IsLoaded: true }) return;
         // Focusing a partly visible poster would ordinarily scroll it fully into view.
         void KeepShelfOffset(UIElement sender, BringIntoViewRequestedEventArgs args) => args.Handled = true;
         origin.BringIntoViewRequested += KeepShelfOffset;

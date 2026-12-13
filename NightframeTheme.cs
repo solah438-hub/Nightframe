@@ -26,7 +26,7 @@ public sealed partial class MainWindow
 
     private void RefreshHomeMotion()
     {
-        var active = MotionEnabled && (destination == Home || InSearchView) && Splash.Visibility != Visibility.Visible &&
+        var active = FullMotion && (destination == Home || InSearchView) && Splash.Visibility != Visibility.Visible &&
             settings.ThemePromptSeen && DetailOverlay.Visibility != Visibility.Visible && playing is null;
         if (!active)
         {

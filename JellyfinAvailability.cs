@@ -53,13 +53,24 @@ public sealed partial class MainWindow
         catalog.IsConnected && title.Id > 0 && title.Personal is { ItemType: "Movie" or "Series" }
             ? title with { Personal = null, JellyfinMatch = null } : null;
 
+    private WatchProgress? SourceProgress(Movie title) => history.FirstOrDefault(item =>
+        !item.Watched && item.Position > 0 && item.Title.PlaybackKey == title.PlaybackKey);
+
+    private static string PlaybackTime(double seconds) =>
+        TimeSpan.FromSeconds(Math.Max(0, seconds)).ToString(seconds >= 3600 ? @"h\:mm\:ss" : @"m\:ss");
+
+    private string SourceLabel(Movie title, string action) => SourceProgress(title) is { } progress
+        ? $"{action} · {PlaybackTime(progress.Position)}" : action;
+
     private async Task OpenCardSourceAsync(Movie title)
     {
         if (title.IsSeries)
             await ShowMovieAsync(title);
         else
-            await OpenPlayerAsync(title, history.FirstOrDefault(item => !item.Watched && item.Title.PlaybackKey == title.PlaybackKey));
+            await OpenPlayerAsync(title, SourceProgress(title));
     }
+
+    private event Action? SourceHistoryChanged;
 
     private FrameworkElement CardSources(Movie title, Button card, Grid cover)
     {
@@ -81,12 +92,19 @@ public sealed partial class MainWindow
         };
         var sources = new StackPanel { Spacing = 5, Children = { card, actions } };
         var revision = 0;
-        sources.Unloaded += (_, _) => revision++;
+        var refreshButtons = new List<Action>(2);
+        void RefreshButtons() { foreach (var refresh in refreshButtons) refresh(); }
+        sources.Unloaded += (_, _) =>
+        {
+            revision++;
+            SourceHistoryChanged -= RefreshButtons;
+        };
         sources.Loaded += async (_, _) =>
         {
             var current = ++revision;
             badge.Visibility = actions.Visibility = Visibility.Collapsed;
             actions.Children.Clear();
+            refreshButtons.Clear();
             AutomationProperties.SetName(card, title.PlaybackTitle);
             if (JellyfinNavigation.Visibility != Visibility.Visible || Jellyfin() is not { } server) return;
             var local = title.Personal is null ? await AvailabilityForAsync(title, server) :
@@ -97,29 +115,43 @@ public sealed partial class MainWindow
             AutomationProperties.SetName(card, title.PlaybackTitle + ", available on Jellyfin");
             var stream = title.Personal is null ? title : ToCatalogSource(title);
             if (stream is { IsSeries: false })
-                actions.Children.Add(SourceButton(stream, "Stream", "Stream", server));
-            var jellyfinButton = SourceButton(local, "Jellyfin", title.IsSeries ? "Browse Jellyfin episodes for" : "Play from Jellyfin", server);
+                actions.Children.Add(SourceButton(stream, local, "Stream", "Stream", server));
+            var jellyfinButton = SourceButton(local, stream, "Jellyfin", title.IsSeries ? "Browse Jellyfin episodes for" : "Play from Jellyfin", server);
             if (actions.Children.Count > 0) Grid.SetColumn(jellyfinButton, 1);
             else Grid.SetColumnSpan(jellyfinButton, 2);
             actions.Children.Add(jellyfinButton);
             actions.Visibility = Visibility.Visible;
+            SourceHistoryChanged -= RefreshButtons;
+            SourceHistoryChanged += RefreshButtons;
         };
         return sources;
 
-        Button SourceButton(Movie source, string label, string action, JellyfinConnection server)
+        Button SourceButton(Movie source, Movie? other, string label, string action, JellyfinConnection server)
         {
             var button = new Button
             {
-                Content = label, FontSize = 12, Padding = new Thickness(4, 4, 4, 4), MinWidth = 0,
+                FontSize = 12, Padding = new Thickness(4, 5, 4, 5), MinWidth = 0, MinHeight = 34,
                 HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center
             };
-            var accessibleLabel = $"{action} {title.Title}";
-            AutomationProperties.SetName(button, accessibleLabel);
-            ToolTipService.SetToolTip(button, accessibleLabel);
+            void Refresh()
+            {
+                button.Content = SourceProgress(source) is { } progress ? $"{label}\n{PlaybackTime(progress.Position)}" : label;
+                var accessibleLabel = SourceLabel(source, $"{action} {title.Title}");
+                AutomationProperties.SetName(button, accessibleLabel);
+                ToolTipService.SetToolTip(button, accessibleLabel);
+                var lastUsed = history.FirstOrDefault(row => row.Title.PlaybackKey == source.PlaybackKey ||
+                    row.Title.PlaybackKey == other?.PlaybackKey);
+                if (destination == JellyfinPage ? source.Personal?.Server is not null :
+                    lastUsed?.Title.PlaybackKey == source.PlaybackKey)
+                    button.BorderBrush = new SolidColorBrush(ColorOf(ActiveTheme.Accent));
+                else button.ClearValue(Control.BorderBrushProperty);
+            }
+            refreshButtons.Add(Refresh);
+            Refresh();
             button.Click += async (_, _) =>
             {
                 if (server != Jellyfin()) return;
-                if (destination == Home && DetailOverlay.Visibility != Visibility.Visible) homeReturnFocus = card;
+                if (DetailOverlay.Visibility != Visibility.Visible) homeReturnFocus = card;
                 await OpenCardSourceAsync(source);
             };
             return button;
@@ -138,12 +170,12 @@ public sealed partial class MainWindow
         var onServer = title.Personal?.Server is not null;
         LucideMotion.SetButton(DetailAlternatePlay, onServer ? "Play" : "Layers",
             title.IsSeries ? (onServer ? "Catalog episodes" : "Jellyfin episodes") :
-            (onServer ? "Stream" : "Play from Jellyfin"));
+            SourceLabel(other, onServer ? "Stream" : "Play from Jellyfin"));
         DetailAlternatePlay.Visibility = Visibility.Visible;
         if (!title.IsSeries)
-            LucideMotion.SetButton(DetailPlay, "Play", onServer
+            LucideMotion.SetButton(DetailPlay, "Play", SourceLabel(title, onServer
                 ? (detailResume is null ? "Play from Jellyfin" : "Resume on Jellyfin")
-                : (detailResume is null ? "Stream" : "Resume stream"));
+                : (detailResume is null ? "Stream" : "Resume stream")));
     }
 
     private async void DetailAlternatePlayClicked(object sender, RoutedEventArgs args)

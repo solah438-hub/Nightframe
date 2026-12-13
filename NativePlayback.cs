@@ -23,14 +23,16 @@ public sealed partial class MainWindow
     private bool updatingTimeline;
     private Slider? draggedTimeline;
     private bool nativeReady;
+    private bool nativeTranscoding;
     private Task serverReports = Task.CompletedTask;
 
-    private async Task OpenNativePlayerAsync(Movie title, WatchProgress? progress, bool restart)
+    private async Task OpenNativePlayerAsync(Movie title, WatchProgress? progress, bool restart, bool transcode = false)
     {
         ClosePlayer();
-        CloseDetails();
+        CloseDetails(preserveBack: true);
         CloseTrailer();
         playing = title;
+        nativeTranscoding = transcode;
         var saved = restart ? null : progress ?? history.FirstOrDefault(entry => entry.Title.PlaybackKey == title.PlaybackKey);
         resume = saved is { Watched: false } ? saved : null;
         protectSavedPosition = false;
@@ -43,14 +45,14 @@ public sealed partial class MainWindow
         var ct = attempt.Token;
         playbackAttempt = attempt;
         NowPlaying.Text = title.Title;
-        NextEpisodeButton.Visibility = Visibility.Collapsed;
+        NextEpisodeButton.Visibility = title.Personal?.ItemType == "Episode" ? Visibility.Visible : Visibility.Collapsed;
         SetNativeControls(true);
         HideCatalogForPlayback();
         PlayerView.Visibility = Visibility.Visible;
         RefreshWindowFrame();
         PlayerBack.Focus(FocusState.Programmatic);
-        PlayerStatus.Text = "Opening video…";
-        SetSkeleton(PlayerLoading, SkeletonLayout.Player);
+        ShowPlaybackOpening(title, title.Personal?.Server is not null ? "Contacting Jellyfin…" : "Opening video…");
+        UpdateNativePlayState(MediaPlaybackState.Opening);
         try
         {
             var media = title.Personal!;
@@ -78,8 +80,9 @@ public sealed partial class MainWindow
                 var sourceId = string.IsNullOrWhiteSpace(version?.Id) ? item.Id.ToString("N") : version.Id;
                 nativeMediaSourceId = sourceId;
                 media = media with { Source = sourceId + ":" + item.Etag, Length = version?.RunTimeTicks ?? item.RunTimeTicks ?? 0 };
-                source = MediaSource.CreateFromUri(server.Stream(item.Id, sourceId));
+                source = MediaSource.CreateFromUri(server.Stream(item.Id, sourceId, transcode ? nativeSession : null));
             }
+            PlaybackOpeningText.Text = PlayerStatus.Text = "Waiting for video…";
             nativeSource = source;
             playing = title with { Personal = media };
             var current = new MediaPlayer { AutoPlay = false };
@@ -100,14 +103,21 @@ public sealed partial class MainWindow
                 PersistCurrentPosition();
                 ReportServerPosition("Sessions/Playing/Progress");
                 PlayerStatus.Text = "Finished.";
+                _ = ShowUpNextAsync(title, ct);
             });
-            current.MediaFailed += (_, _) => DispatcherQueue.TryEnqueue(() =>
+            current.MediaFailed += (_, _) => DispatcherQueue.TryEnqueue(async () =>
             {
                 if (nativePlayer != current) return;
-                SetSkeleton(PlayerLoading, null);
+                if (nativeServer is not null && !transcode)
+                {
+                    await OpenNativePlayerAsync(title, SourceProgress(title) ?? progress, restart, transcode: true);
+                    return;
+                }
+                HidePlaybackOpening();
+                UpdateNativePlayState(MediaPlaybackState.None);
                 PlayerStatus.Text = nativeServer is null
                     ? "Windows couldn’t play this file. Try a video encoded as H.264 with AAC audio."
-                    : "Jellyfin direct playback failed. Check access and try a Windows-compatible video.";
+                    : "Jellyfin could not provide a compatible stream.";
             });
             current.Source = source;
             _ = RestoreSubtitleAsync(playing);
@@ -117,7 +127,8 @@ public sealed partial class MainWindow
             JsonException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException or OperationCanceledException)
         {
             if (ct.IsCancellationRequested) return;
-            SetSkeleton(PlayerLoading, null);
+            HidePlaybackOpening();
+            UpdateNativePlayState(MediaPlaybackState.None);
             PlayerStatus.Text = title.Personal?.File is not null ? "This video file couldn’t be opened." :
                 "This Jellyfin item couldn’t be opened. Check the connection in Media settings.";
         }
@@ -150,9 +161,9 @@ public sealed partial class MainWindow
         else if (saved is not null && !CutMatches(saved, playing!, playbackDuration, playbackIdentity))
             protectSavedPosition = true;
         playbackPosition = current.PlaybackSession.Position.TotalSeconds;
-        decision = nativeServer is null ? "Playing a local file through Windows Media Foundation." : "Playing a direct Jellyfin asset.";
+        decision = nativeServer is null ? "Playing a local file through Windows Media Foundation." :
+            nativeTranscoding ? "Playing a Jellyfin compatibility stream (H.264 / AAC)." : "Playing a direct Jellyfin asset.";
         PlayerStatus.Text = decision;
-        SetSkeleton(PlayerLoading, null);
         nativeTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
         nativeTimer.Tick += (_, _) => SampleNativePlayback();
         nativeTimer.Start();
@@ -171,6 +182,14 @@ public sealed partial class MainWindow
         if (!mediaEnded || session.PlaybackState == MediaPlaybackState.Playing)
             playbackPosition = session.Position.TotalSeconds;
         if (session.PlaybackState == MediaPlaybackState.Playing) mediaEnded = false;
+        UpdateNativePlayState(session.PlaybackState);
+        if (session.PlaybackState == MediaPlaybackState.Playing && playbackPosition > 0 ||
+            session.PlaybackState == MediaPlaybackState.Paused)
+            HidePlaybackOpening(animate: true);
+        if (!mediaEnded && session.PlaybackState == MediaPlaybackState.Buffering)
+            PlayerStatus.Text = "Buffering…";
+        else if (!mediaEnded && PlayerStatus.Text == "Buffering…")
+            PlayerStatus.Text = decision;
         var wasPaused = mediaPaused;
         mediaPaused = session.PlaybackState == MediaPlaybackState.Paused;
         if (draggedTimeline is null)
@@ -187,6 +206,7 @@ public sealed partial class MainWindow
         UpdateSubtitleOverlay();
         UpdateSkipButton();
         UpdateFullscreenTime();
+        NativeTime.Text = $"{PlaybackTime(playbackPosition)} / {PlaybackTime(playbackDuration / 1000d)}";
         if (mediaPaused != wasPaused)
         {
             WakeFullscreenChrome();
@@ -208,6 +228,18 @@ public sealed partial class MainWindow
             ReportServerPosition("Sessions/Playing/Progress");
     }
 
+    private MediaPlaybackState? nativePlayState;
+
+    private void UpdateNativePlayState(MediaPlaybackState state)
+    {
+        if (nativePlayState == state) return;
+        nativePlayState = state;
+        var playingNow = state == MediaPlaybackState.Playing;
+        NativePlayPause.Content = LucideMotion.Create(playingNow ? "Pause" : "Play");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(NativePlayPause, playingNow ? "Pause" : "Play");
+        NativePlayPause.IsEnabled = state is not (MediaPlaybackState.Opening or MediaPlaybackState.Buffering or MediaPlaybackState.None);
+    }
+
     private void SetNativeControls(bool active)
     {
         NativeTimeline.Visibility = FullscreenNativeTimeline.Visibility =
@@ -215,7 +247,9 @@ public sealed partial class MainWindow
         if (!active) AutoAlignButton.Visibility = AnalyzeMarkersButton.Visibility = Visibility.Collapsed;
         ProviderRow.Visibility = SkipSource.Visibility =
             FullscreenProgress.Visibility = active ? Visibility.Collapsed : Visibility.Visible;
-        NativePlayPause.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+        NativePlayPause.Visibility = NativeTime.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+        NativeTime.Text = "";
+        nativePlayState = null;
     }
 
     private void CloseNativeSource()
@@ -293,11 +327,12 @@ public sealed partial class MainWindow
         lastServerReport = DateTimeOffset.UtcNow;
         var position = TimeSpan.FromSeconds(Math.Max(0, playbackPosition)).Ticks;
         var paused = mediaPaused;
+        var transcoding = nativeTranscoding;
         serverReports = SendAfterAsync(serverReports);
         async Task SendAfterAsync(Task previous)
         {
             await previous;
-            try { await server.ReportAsync(route, item.Id, source, session, position, paused, CancellationToken.None); }
+            try { await server.ReportAsync(route, item.Id, source, session, position, paused, CancellationToken.None, transcoding); }
             catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException) { }
         }
     }

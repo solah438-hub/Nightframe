@@ -62,6 +62,7 @@ public sealed partial class MainWindow
             var saved = watchlist.Any(entry => entry.TitleKey == title.TitleKey);
             menu.Items.Add(ContextItem(saved ? "Remove from My List" : "Add to My List",
                 saved ? "X" : "Plus", () => ToggleWatchlist(title)));
+            menu.Items.Add(ContextItem("Add to a custom list", "Plus", async () => await AddTitleToListAsync(title)));
             menu.Items.Add(ContextItem("Copy title", "Copy", () => CopyText(title.Title)));
             if (progress is not null)
             {

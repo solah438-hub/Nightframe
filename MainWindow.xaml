@@ -4,9 +4,10 @@
     xmlns:muxc="using:Microsoft.UI.Xaml.Controls"
     xmlns:local="using:Nightframe"
     Title="Nightframe">
-    <Grid x:Name="Root" RequestedTheme="Dark" Background="#0B1012" KeyboardAcceleratorPlacementMode="Hidden">
+    <Grid x:Name="Root" RequestedTheme="Dark" Background="#0B1012" KeyboardAcceleratorPlacementMode="Hidden" XYFocusKeyboardNavigation="Enabled">
         <Grid.KeyboardAccelerators>
             <KeyboardAccelerator Key="Escape" Invoked="EscapeInvoked"/>
+            <KeyboardAccelerator Key="K" Modifiers="Control" Invoked="FocusSearch"/>
             <KeyboardAccelerator Key="Space" Invoked="PlayerShortcut"/>
             <KeyboardAccelerator Key="Left" Invoked="PlayerShortcut"/>
             <KeyboardAccelerator Key="Right" Invoked="PlayerShortcut"/>
@@ -78,6 +79,7 @@
             </StackPanel>
             <Grid x:Name="SearchField" Grid.Column="1" MaxWidth="440" Margin="12,0" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5">
             <Grid.RenderTransform><ScaleTransform/></Grid.RenderTransform>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
             <AutoSuggestBox x:Name="Search" VerticalAlignment="Center"
                             TextBoxStyle="{StaticResource HeaderSearchInput}" AutomationProperties.Name="Search films and series"
                             PlaceholderText="Search films and series" TextMemberPath="Title"
@@ -99,6 +101,8 @@
                         AutomationProperties.Name="Submit search" Click="SearchClicked">
                     <FontIcon x:Name="SearchGlyph" Glyph="{StaticResource IconSearch}" FontSize="17" Foreground="#DBC3A0"/>
                 </Button>
+                <Button x:Name="SearchScopeButton" Grid.Column="1" Margin="5,0,0,0" FontSize="11" VerticalAlignment="Center"
+                        Content="Catalog" Click="ChangeSearchScope" AutomationProperties.Name="Search scope"/>
             </Grid>
         </Grid>
         <Grid x:Name="NavigationStrip" Grid.Row="1" Padding="20,0" Background="#101719" ColumnSpacing="12">
@@ -242,7 +246,7 @@
                 <Border.RenderTransform><TranslateTransform/></Border.RenderTransform>
                 <Grid>
                     <Image x:Name="DetailsWall" Source="ms-appx:///Assets/CharcoalPlaster.png" Stretch="UniformToFill" Opacity=".36" IsHitTestVisible="False"/>
-                    <ScrollViewer x:Name="DetailScroll" VerticalScrollBarVisibility="Auto">
+                    <ScrollViewer x:Name="DetailScroll" VerticalScrollBarVisibility="Auto" ViewChanged="DetailScrollChanged">
                         <StackPanel Spacing="16">
                             <Grid x:Name="DetailBanner" Height="245" Background="#243438">
                                 <Image Source="ms-appx:///Assets/Arrival.png" Stretch="UniformToFill" Opacity=".46"/>
@@ -280,9 +284,14 @@
                                             <Button x:Name="WatchlistAction" Content="My List" Click="WatchlistClicked"/>
                                             <Button x:Name="TrailerPlay" Click="TrailerPlayClicked" Visibility="Collapsed"/>
                                         </StackPanel>
+                                        <Button Content="Add to a list" Click="AddToCustomList"/>
                                     </StackPanel>
                                 </Grid>
                                 <TextBlock x:Name="DetailOverview" TextWrapping="Wrap" FontSize="15"/>
+                                <StackPanel x:Name="DetailJumpActions" Orientation="Horizontal" Spacing="8" Visibility="Collapsed">
+                                    <Button Content="Episodes" Click="JumpToEpisodes"/>
+                                    <Button x:Name="JumpRecommendations" Content="More like this" Click="JumpToRecommendations" Visibility="Collapsed"/>
+                                </StackPanel>
                                 <TextBlock x:Name="DetailCast" TextWrapping="Wrap" Foreground="#B9C9C6"/>
                                 <TextBlock x:Name="DetailStatus" TextWrapping="Wrap" Foreground="#EBC282"/>
                                 <ContentControl x:Name="DetailLoading" HorizontalContentAlignment="Stretch" Visibility="Collapsed"/>
@@ -304,6 +313,10 @@
                             </StackPanel>
                         </StackPanel>
                     </ScrollViewer>
+                    <Border x:Name="DetailCompactHeader" VerticalAlignment="Top" Height="54" Background="#F20C0C0D"
+                            Padding="18,0,65,0" Visibility="Collapsed" IsHitTestVisible="False">
+                        <TextBlock x:Name="DetailCompactTitle" VerticalAlignment="Center" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                    </Border>
                     <Button x:Name="DetailClose" Click="CloseDetailClicked" HorizontalAlignment="Right" VerticalAlignment="Top"
                             Margin="13" AutomationProperties.Name="Close details"><FontIcon Glyph="{StaticResource IconX}" FontSize="16"/></Button>
                 </Grid>
@@ -337,6 +350,16 @@
                     Click="MiniPlayerClicked" />
             <ContentControl Grid.Row="1" x:Name="PlayerLoading" HorizontalContentAlignment="Stretch"
                             VerticalContentAlignment="Stretch" IsHitTestVisible="False" Visibility="Collapsed"/>
+            <Grid Grid.Row="1" x:Name="PlaybackOpening" Background="#121214" Visibility="Collapsed" IsHitTestVisible="False">
+                <Image x:Name="PlaybackArtwork" Stretch="UniformToFill" Opacity=".42"/>
+                <Rectangle Fill="#99090909"/>
+                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="12">
+                    <ProgressRing IsActive="True" Width="38" Height="38"/>
+                    <TextBlock x:Name="PlaybackOpeningText" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                </StackPanel>
+            </Grid>
+            <Button x:Name="UpNextCard" Grid.Row="1" HorizontalAlignment="Right" VerticalAlignment="Top"
+                    Margin="16" Padding="14" MaxWidth="370" Visibility="Collapsed" Click="NextEpisodeClicked"/>
             <Border Grid.Row="1" x:Name="SubtitleOverlay" Visibility="Collapsed" IsHitTestVisible="False"
                     HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="22,0,22,64"
                     Background="#E0101719" CornerRadius="7" Padding="14,7">
@@ -396,8 +419,9 @@
                 <Grid RowSpacing="7" ColumnSpacing="7">
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                    <Slider x:Name="NativeTimeline" Grid.ColumnSpan="4" Visibility="Collapsed" Minimum="0" Maximum="1" StepFrequency=".25"
+                    <Slider x:Name="NativeTimeline" Grid.ColumnSpan="3" Visibility="Collapsed" Minimum="0" Maximum="1" StepFrequency=".25"
                             IsThumbToolTipEnabled="False" AutomationProperties.Name="Seek timeline" ValueChanged="NativeTimelineChanged" PointerExited="ScrubPointerExited"/>
+                    <TextBlock x:Name="NativeTime" Grid.Column="3" Visibility="Collapsed" VerticalAlignment="Center" Foreground="#D6D6D6"/>
                     <Grid Grid.Row="1" ColumnSpacing="7" VerticalAlignment="Center">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                         <Button x:Name="NativePlayPause" Visibility="Collapsed" Click="PlayPauseClicked" AutomationProperties.Name="Play / pause">

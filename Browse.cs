@@ -262,10 +262,32 @@ public sealed partial class MainWindow
     private void UpdateSearchScope()
     {
         var prompt = destination == JellyfinPage ? "Search Jellyfin" :
-            settings.IncludeJellyfinInSearch && JellyfinNavigation.Visibility == Visibility.Visible
+            SearchIncludesServer
                 ? "Search catalog and Jellyfin" : "Search films and series";
         Search.PlaceholderText = destination != JellyfinPage && Root.ActualWidth < 520 ? "Search" : prompt;
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(Search, prompt);
+        SearchScopeButton.Content = destination == JellyfinPage ? "Jellyfin library" :
+            SearchIncludesServer ? "Catalog + Jellyfin" : "Catalog";
+        SearchScopeButton.IsEnabled = destination != JellyfinPage && JellyfinNavigation.Visibility == Visibility.Visible;
+        SearchScopeButton.Visibility = Root.ActualWidth is > 0 and < 520 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private bool? searchWithServer;
+    private bool SearchIncludesServer => (searchWithServer ?? settings.IncludeJellyfinInSearch) &&
+        JellyfinNavigation.Visibility == Visibility.Visible;
+
+    private void FocusSearch(Microsoft.UI.Xaml.Input.KeyboardAccelerator sender,
+        Microsoft.UI.Xaml.Input.KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (playing is not null || DetailOverlay.Visibility == Visibility.Visible) return;
+        args.Handled = Search.Focus(FocusState.Keyboard);
+    }
+
+    private async void ChangeSearchScope(object sender, RoutedEventArgs args)
+    {
+        searchWithServer = !SearchIncludesServer;
+        UpdateSearchScope();
+        if (!string.IsNullOrWhiteSpace(Search.Text)) await SearchCatalogAsync(Search.Text);
     }
 
     private async Task SearchCatalogAsync(string text, bool refresh = false, CancellationToken? inputToken = null)
@@ -278,7 +300,8 @@ public sealed partial class MainWindow
         if (ResolveUniverse(query) is { } shortcut) { await OpenUniverseAsync(shortcut); return; }
         if (ResolveCollection(query) is { } collection) { await OpenDiscoveryCollectionAsync(collection); return; }
         var fromLanding = destination == SearchLanding;
-        if (!await ExitSearchViewAsync() || inputToken?.IsCancellationRequested == true) return;
+        var updateInPlace = destination == "" && searchResultsHeading is not null && Shelves.Children.Contains(searchResultsHeading);
+        if ((!updateInPlace && !await ExitSearchViewAsync()) || inputToken?.IsCancellationRequested == true) return;
         if (!InSearchView) searchReturn = destination is Home or "Series" or "Films" or "New & Popular" or Library or PersonalPage or JellyfinPage ? destination : Home;
         RememberLoadedPage();
         ClosePlayer();
@@ -293,18 +316,18 @@ public sealed partial class MainWindow
         using var liveRequest = inputToken is { } typing ? CancellationTokenSource.CreateLinkedTokenSource(pageToken, typing) : null;
         var token = liveRequest?.Token ?? pageToken;
         Hero.Visibility = Visibility.Collapsed;
-        Shelves.Children.Clear();
+        if (!updateInPlace) Shelves.Children.Clear();
         personalShelves = null;
         SetCatalogLoading(null);
-        CatalogView.ChangeView(null, 0, null, true);
-        SetStatus("");
-        SetCatalogLoading(SkeletonLayout.Search);
+        if (!updateInPlace) CatalogView.ChangeView(null, 0, null, true);
+        SetStatus(updateInPlace ? "Searching…" : "");
+        if (!updateInPlace) SetCatalogLoading(SkeletonLayout.Search);
         try
         {
             var connected = catalog.IsConnected;
             var lookup = connected ? catalog.SearchResultsAsync(query, token, refresh) : Task.FromResult(
                 Demo.Where(title => title.Title.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray());
-            var server = settings.IncludeJellyfinInSearch ? Jellyfin() : null;
+            var server = SearchIncludesServer ? Jellyfin() : null;
             var jellyfinLookup = server is null ? Task.FromResult<Movie[]?>([]) :
                 SearchJellyfinResultsAsync(server, query, token, refresh);
             var status = connected ? "" : "Connect TMDB in Settings to search the full catalog.";
@@ -319,6 +342,16 @@ public sealed partial class MainWindow
             if (token.IsCancellationRequested || inputToken?.IsCancellationRequested == true) return;
             var matches = personalMatches is { Length: > 0 } && server is not null && server == Jellyfin()
                 ? JellyfinTitleIndex.Merge(catalogMatches, personalMatches, server) : catalogMatches;
+            var downloads = MediaDownloads.Library(DownloadIndex).Where(entry => File.Exists(entry.Movie.Personal?.File))
+                .Select(entry => entry.Movie).ToArray();
+            var localIndex = new JellyfinTitleIndex(matches.Where(title => title.Personal is null));
+            var downloaded = downloads.Where(movie => movie.Title.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                localIndex.Find(movie) is not null).ToArray();
+            var downloadedKeys = downloaded.Select(movie => localIndex.Find(movie)?.TitleKey ?? movie.TitleKey).ToHashSet();
+            matches = matches.Concat(downloaded.Where(movie => localIndex.Find(movie) is null)).DistinctBy(movie => movie.TitleKey).ToArray();
+            searchDownloadedKeys = downloadedKeys;
+            searchServerIndex = Jellyfin() is { } libraryServer ? await JellyfinAvailabilityAsync(libraryServer).WaitAsync(token) : null;
+            if (token.IsCancellationRequested) return;
             AddSearchResults(query, matches);
             if (personalMatches is null) status = (status + " Jellyfin search is unavailable.").Trim();
             SetStatus(status.Length > 0 ? status : matches.Length == 0 ? "No films or series found." : "");
@@ -383,9 +416,21 @@ public sealed partial class MainWindow
         host.Visibility = layout is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
+    private TextBlock? searchResultsHeading;
+    private Action<Movie[]>? updateSearchResults;
+    private HashSet<string> searchDownloadedKeys = [];
+    private JellyfinTitleIndex? searchServerIndex;
+
     private void AddSearchResults(string query, Movie[] matches)
     {
+        if (searchResultsHeading is { } active && Shelves.Children.Contains(active) && updateSearchResults is { } update)
+        {
+            active.Text = $"Results for “{query}”";
+            update(matches);
+            return;
+        }
         var heading = Heading($"Results for “{query}”");
+        searchResultsHeading = heading;
         Shelves.Children.Add(heading);
         AnimateSearchElement(heading, 0);
         var genres = new (string Label, int[] Codes)[]
@@ -400,13 +445,15 @@ public sealed partial class MainWindow
         var year = SearchFilter("Year", new[] { "Any year" }.Concat(matches.Select(item => item.Year)
             .Where(value => value.Length == 4).Distinct().OrderDescending()));
         var rating = SearchFilter("Rating", ["Any rating", "6+", "7+", "8+", "9+"]);
-        var filters = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { types, genre, year, rating } };
+        var availability = SearchFilter("Availability", ["All", "On Jellyfin", "Downloaded"]);
+        var filters = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { types, genre, year, rating, availability } };
         Shelves.Children.Add(new ScrollViewer
         {
             Content = filters, HorizontalScrollMode = ScrollMode.Enabled,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollMode = ScrollMode.Disabled
         });
         var results = new PosterGrid();
+        var exiting = new Dictionary<Grid, Storyboard>();
         var empty = new TextBlock { Text = "No titles match these filters.", Visibility = Visibility.Collapsed };
         Shelves.Children.Add(results);
         Shelves.Children.Add(empty);
@@ -416,21 +463,61 @@ public sealed partial class MainWindow
             var selectedYear = year.SelectedItem as string;
             var minimum = rating.SelectedIndex > 0 ? rating.SelectedIndex + 5 : 0;
             var filtered = matches.Where(title =>
+                (availability.SelectedIndex != 1 || title.Personal?.Server is not null || title.JellyfinMatch.HasValue ||
+                    title.Personal is null && searchServerIndex?.Find(title) is not null) &&
+                (availability.SelectedIndex != 2 || searchDownloadedKeys.Contains(title.TitleKey)) &&
                 (types.SelectedIndex <= 0 || title.IsSeries == (types.SelectedIndex == 2)) &&
                 (selectedGenre.Codes.Length == 0 || (title.GenreIds ?? []).Intersect(selectedGenre.Codes).Any() ||
                     title.Personal?.Server is not null && MatchesJellyfinGenre(title, selectedGenre.Label)) &&
                 (year.SelectedIndex <= 0 || title.Year == selectedYear) && title.Rating >= minimum).ToArray();
-            results.Children.Clear();
+            var remaining = filtered.ToDictionary(movie => movie.TitleKey);
+            foreach (var tile in results.Children.OfType<Grid>().ToArray())
+            {
+                if (tile.Tag is string key && remaining.Remove(key))
+                {
+                    if (exiting.Remove(tile, out var previous)) previous.Stop();
+                    tile.Opacity = 1;
+                    tile.IsHitTestVisible = true;
+                    continue;
+                }
+                if (!MotionEnabled) { results.Children.Remove(tile); continue; }
+                if (exiting.ContainsKey(tile)) continue;
+                tile.IsHitTestVisible = false;
+                var fade = new DoubleAnimation { To = 0, Duration = TimeSpan.FromMilliseconds(130) };
+                Storyboard.SetTarget(fade, tile);
+                Storyboard.SetTargetProperty(fade, "Opacity");
+                var transition = new Storyboard { Children = { fade } };
+                exiting.Add(tile, transition);
+                transition.Completed += (_, _) =>
+                {
+                    if (exiting.Remove(tile)) results.Children.Remove(tile);
+                };
+                transition.Begin();
+            }
             empty.Visibility = filtered.Length == 0 && matches.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             for (var index = 0; index < filtered.Length; index++)
             {
                 var title = filtered[index];
-                var tile = new Grid { Children = { Card(title, fillWidth: true) } };
+                if (!remaining.ContainsKey(title.TitleKey)) continue;
+                var tile = new Grid { Tag = title.TitleKey, Children = { Card(title, fillWidth: true) } };
                 results.Children.Add(tile);
-                AnimateSearchElement(tile, Math.Min(index, 10) * 24 + 30);
+                FadeIn(tile, 0);
             }
         }
-        foreach (var filter in new[] { types, genre, year, rating }) filter.SelectionChanged += (_, _) => Render();
+        foreach (var filter in new[] { types, genre, year, rating, availability }) filter.SelectionChanged += (_, _) => Render();
+        updateSearchResults = updated =>
+        {
+            matches = updated;
+            var selectedYear = year.SelectedItem as string;
+            var years = new[] { "Any year" }.Concat(matches.Select(item => item.Year)
+                .Where(value => value.Length == 4).Distinct().OrderDescending()).ToArray();
+            if (year.ItemsSource is not string[] existingYears || !existingYears.SequenceEqual(years))
+            {
+                year.ItemsSource = years;
+                year.SelectedItem = years.Contains(selectedYear) ? selectedYear : "Any year";
+            }
+            Render();
+        };
         Render();
     }
 
@@ -452,6 +539,7 @@ public sealed partial class MainWindow
     private void AnimateSearchElement(FrameworkElement element, int delay)
     {
         if (!MotionEnabled) return;
+        if (!FullMotion) { FadeIn(element, 0); return; }
         var translate = new TranslateTransform { Y = 12 };
         element.RenderTransform = translate;
         element.Opacity = 0;
@@ -710,7 +798,7 @@ public sealed partial class MainWindow
         button.PointerExited += (_, _) => AnimateCard(button, 0);
         button.Click += async (_, _) =>
         {
-            if (destination == Home && DetailOverlay.Visibility != Visibility.Visible) homeReturnFocus = button;
+            if (DetailOverlay.Visibility != Visibility.Visible) homeReturnFocus = button;
             await ShowMovieAsync(title, progress);
         };
         button.ContextFlyout = TitleContextMenu(title, progress);
@@ -722,7 +810,10 @@ public sealed partial class MainWindow
         if (destination is PersonalPage or JellyfinPage) redrawPersonalHistory?.Invoke();
         if (personalShelves is null) return;
         personalShelves.Children.Clear();
-        var unfinished = history.Where(item => !item.Watched).ToArray();
+        var unfinished = history.Where(item => !item.Watched).DistinctBy(item =>
+            item.Title is { Id: > 0, IsSeries: false, Personal.ItemType: "Movie" } ||
+            item.Title is { Id: > 0, IsSeries: false, Personal: null }
+                ? $"movie:{item.Title.Id}" : item.Title.PlaybackKey).ToArray();
         if (unfinished.Length > 0) AddShelf(personalShelves, "Continue Watching", unfinished.Select(item => item.Title), savedProgress: true);
         else AddEmptyShelf("Continue Watching", "Start a film or episode and find it here.");
         if (watchlist.Count > 0) AddShelf(personalShelves, "My List", watchlist);
@@ -731,6 +822,7 @@ public sealed partial class MainWindow
         {
             if (history.Count > 0) AddShelf(personalShelves, "Watch History", history.Select(item => item.Title), savedProgress: true);
             else AddEmptyShelf("Watch History", "Films and episodes you’ve watched appear here.");
+            AddCustomLists(personalShelves);
         }
     }
 

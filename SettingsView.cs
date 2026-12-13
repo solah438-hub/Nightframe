@@ -15,6 +15,9 @@ public sealed partial class MainWindow
         public bool IncludeJellyfinInSearch { get; set; }
         public bool AutoTrailer { get; set; }
         public bool Motion { get; set; } = true;
+        public int MotionLevel { get; set; }
+        public int JellyfinMovieView { get; set; }
+        public int JellyfinSeriesView { get; set; }
         public int Theme { get; set; }
         public bool ThemePromptSeen { get; set; }
         public string BackgroundName { get; set; } = "";
@@ -33,6 +36,7 @@ public sealed partial class MainWindow
 
     private NightframeSettings settings = new();
     private bool MotionEnabled => settings.Motion && new Windows.UI.ViewManagement.UISettings().AnimationsEnabled;
+    private bool FullMotion => MotionEnabled && settings.MotionLevel == 0;
     private string SettingsFile => Path.Combine(stateDirectory, "settings.json");
     private string settingsReturn = Home;
     private FrameworkElement? activeSettingsPanel;
@@ -139,9 +143,11 @@ public sealed partial class MainWindow
         var captions = SettingsGroup("Appearance and captions", "Appearance", "Palette");
         AddSettingChoice(captions, "Theme", NightframeThemes.Select(theme => theme.Name).ToArray(), settings.Theme, ApplyTheme);
         AddBackgroundSettings(captions);
-        AddSettingToggle(captions, "Interface animations", settings.Motion, value =>
+        AddSettingChoice(captions, "Interface animations", ["Full", "Subtle", "Off"], settings.Motion ? settings.MotionLevel : 2, value =>
         {
-            ControlMotion.AllowMotion = settings.Motion = value;
+            settings.MotionLevel = value;
+            settings.Motion = value != 2;
+            ControlMotion.AllowMotion = MotionEnabled;
             RefreshHomeMotion();
         });
         AddSettingToggle(captions, "Rotate the Home banner", settings.RotateHero, value => settings.RotateHero = value);

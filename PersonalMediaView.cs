@@ -161,9 +161,18 @@ public sealed partial class MainWindow
         var query = "";
         var revision = 0;
         var category = movies;
+        var sort = new ComboBox { ItemsSource = new[] { "A–Z", "Recently added", "Unwatched", "In progress" } };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(sort, "Jellyfin sort and progress filter");
+        ((StackPanel)jellyfinPanel.Children[0]).Children.Add(sort);
+        var settingSort = false;
+        int View(JellyfinConnection.LibraryCategory type) => Math.Clamp(
+            type == movies ? settings.JellyfinMovieView : settings.JellyfinSeriesView, 0, 3);
         void SelectCategory(JellyfinConnection.LibraryCategory selected)
         {
             category = selected;
+            settingSort = true;
+            sort.SelectedIndex = View(selected);
+            settingSort = false;
             var accent = ColorOf(ActiveTheme.Accent);
             foreach (var (button, active) in new[] { (films, selected == movies), (shows, selected == series) })
             {
@@ -194,12 +203,12 @@ public sealed partial class MainWindow
             status.Text = $"Loading {label}…";
             try
             {
-                var page = await server.ListAsync(requestedCategory, offset, query, ct, force);
+                var page = await server.ListAsync(requestedCategory, offset, query, ct, force, View(requestedCategory));
                 if (ct.IsCancellationRequested || load != revision) return;
                 if (searchBoth && page.Items.Length == 0)
                 {
                     var other = requestedCategory == movies ? series : movies;
-                    var alternate = await server.ListAsync(other, 0, query, ct, force);
+                    var alternate = await server.ListAsync(other, 0, query, ct, force, View(other));
                     if (ct.IsCancellationRequested || load != revision) return;
                     if (alternate.Items.Length > 0)
                     {
@@ -240,6 +249,14 @@ public sealed partial class MainWindow
         films.Click += async (_, _) => { if (category != movies) { SelectCategory(movies); await LoadAsync(true); } };
         shows.Click += async (_, _) => { if (category != series) { SelectCategory(series); await LoadAsync(true); } };
         more.Click += async (_, _) => await LoadAsync(false);
+        sort.SelectionChanged += async (_, _) =>
+        {
+            if (settingSort || sort.SelectedIndex < 0) return;
+            if (category == movies) settings.JellyfinMovieView = sort.SelectedIndex;
+            else settings.JellyfinSeriesView = sort.SelectedIndex;
+            SaveSettings();
+            await LoadAsync(true);
+        };
         refreshPage = () => Task.WhenAll(LoadAsync(true, force: true), JellyfinAvailabilityAsync(server, refresh: true));
         await LoadAsync(true, force: refresh);
     }

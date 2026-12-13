@@ -81,7 +81,7 @@ public sealed partial class MainWindow
     private void AnimateSearchField(double peak)
     {
         searchFieldMotion?.Stop();
-        if (!MotionEnabled) return;
+        if (!FullMotion) return;
         var width = new DoubleAnimationUsingKeyFrames
         {
             KeyFrames =

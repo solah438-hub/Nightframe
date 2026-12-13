@@ -116,6 +116,10 @@ public sealed partial class MainWindow
             PlayerStatus.Text = $"Playing via {ProviderNames[provider]}";
             LogProbe($"{ProviderNames[provider]} playback confirmed (media clock advanced)");
         }
+        if (confirmedPlaying && message.Waiting && !message.Paused)
+            PlayerStatus.Text = $"Buffering on {ProviderNames[provider]}…";
+        else if (message.Advancing && PlayerStatus.Text.StartsWith("Buffering", StringComparison.Ordinal))
+            PlayerStatus.Text = $"Playing via {ProviderNames[provider]}";
         playbackPosition = message.Position;
         if (newCut)
         {
@@ -133,7 +137,11 @@ public sealed partial class MainWindow
         if (justPaused || !message.Paused && mediaWasPaused) WakeFullscreenChrome();
         if (message.Ended)
         {
-            if (PlayerStatus.Text != "Finished.") PersistCurrentPosition();
+            if (PlayerStatus.Text != "Finished.")
+            {
+                PersistCurrentPosition();
+                _ = ShowUpNextAsync(movie, cancellation);
+            }
             PlayerStatus.Text = "Finished.";
         }
         else ApplyCheckpoint(movie, message, duration);
