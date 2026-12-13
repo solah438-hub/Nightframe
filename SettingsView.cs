@@ -12,6 +12,7 @@ public sealed partial class MainWindow
     {
         public bool AutoFailover { get; set; } = true;
         public bool HorizontalPosterWheel { get; set; } = true;
+        public bool IncludeJellyfinInSearch { get; set; }
         public bool AutoTrailer { get; set; }
         public bool Motion { get; set; } = true;
         public int Theme { get; set; }

@@ -72,8 +72,11 @@ public sealed partial class MainWindow
         { SetStatus("Nightframe couldn’t open that video file."); }
     }
 
-    private void UpdateJellyfinNavigation() =>
+    private void UpdateJellyfinNavigation()
+    {
         JellyfinNavigation.Visibility = Jellyfin() is null ? Visibility.Collapsed : Visibility.Visible;
+        UpdateSearchScope();
+    }
 
     private async Task WarmJellyfinPageAsync(bool refresh = false)
     {
@@ -246,14 +249,36 @@ public sealed partial class MainWindow
             ? $"{series} · S{item.ParentIndexNumber} E{item.IndexNumber} · {item.Name}" : item.Name;
         var year = item.ProductionYear?.ToString(System.Globalization.CultureInfo.InvariantCulture);
         var isSeries = item.Type == "Series";
+        var cast = item.People?.Where(person => person.Type is "Actor" or "GuestStar")
+            .Select(person => new CastMember(person.Name, person.Role, null)).ToArray();
         return new Movie(0, title, item.Overview, null, null, isSeries ? null : year, JellyfinMinutes(item) ?? 0,
+            Genres: item.Genres?.Select(name => new Genre(name)).ToArray(),
+            Credits: cast is { Length: > 0 } ? new Credits(cast) : null,
             MediaType: isSeries ? "tv" : null, FirstAir: isSeries ? year : null,
+            Rating: item.CommunityRating ?? 0, Tagline: item.Taglines?.FirstOrDefault(),
             Personal: new PersonalMedia(null, server.Url, item.Id, item.Etag, Artwork: server.Poster(item.Id).AbsoluteUri,
-                BackgroundArtwork: item.BackdropImageTags is { Length: > 0 } ? server.Backdrop(item.Id).AbsoluteUri : null));
+                BackgroundArtwork: item.BackdropImageTags is { Length: > 0 } ? server.Backdrop(item.Id).AbsoluteUri : null,
+                ItemType: item.Type));
     }
 
     private static int? JellyfinMinutes(JellyfinConnection.Item item) =>
         item.RunTimeTicks is > 0 ? Math.Max(1, (int)Math.Round(TimeSpan.FromTicks(item.RunTimeTicks.Value).TotalMinutes)) : null;
+
+    private static async Task<Movie[]?> SearchJellyfinResultsAsync(JellyfinConnection server, string query,
+        CancellationToken ct, bool refresh)
+    {
+        try
+        {
+            var pages = await Task.WhenAll(
+                server.ListAsync(JellyfinConnection.LibraryCategory.Movie, 0, query, ct, refresh),
+                server.ListAsync(JellyfinConnection.LibraryCategory.Series, 0, query, ct, refresh));
+            return pages.SelectMany(page => page.Items).DistinctBy(item => item.Id)
+                .Select(item => JellyfinTitle(server, item)).ToArray();
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested &&
+            ex is HttpRequestException or JsonException or IOException or InvalidDataException or OperationCanceledException)
+        { return null; }
+    }
 
     private void AddPersonalMediaSettings()
     {
@@ -309,6 +334,11 @@ public sealed partial class MainWindow
         panel.Children.Add(password);
         panel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { connect, disconnect } });
         panel.Children.Add(status);
+        AddSettingToggle(panel, "Include Jellyfin in global search", settings.IncludeJellyfinInSearch, value =>
+        {
+            settings.IncludeJellyfinInSearch = value;
+            UpdateSearchScope();
+        });
         AddManagedMediaToolSettings(panel);
         AddDownloaderSettings(panel);
         AddMediaToolSettings(panel);

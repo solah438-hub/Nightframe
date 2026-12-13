@@ -56,10 +56,8 @@ public sealed partial class MainWindow : Window
         Root.SizeChanged += (_, args) =>
         {
             Hero.Height = Math.Clamp(args.NewSize.Height * .52, 270, 465);
-            var compactSearch = args.NewSize.Width < 950;
-            Search.Width = compactSearch ? 158 : 230;
+            CaptionName.Visibility = args.NewSize.Width < 420 ? Visibility.Collapsed : Visibility.Visible;
             UpdateSearchScope();
-            NavigationScroll.MaxWidth = Math.Max(125, args.NewSize.Width - (args.NewSize.Width < 950 ? 300 : 355));
         };
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "Nightframe.ico"));
         ConfigureWindowFrame();

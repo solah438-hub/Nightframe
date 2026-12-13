@@ -35,8 +35,8 @@
             <Style x:Key="HeaderSearchInput" TargetType="TextBox" BasedOn="{StaticResource NightframeTextBox}">
                 <Setter Property="CornerRadius" Value="12"/>
                 <Setter Property="BorderThickness" Value="1"/>
-                <Setter Property="Height" Value="39"/>
-                <Setter Property="Padding" Value="13,7,39,7"/>
+                <Setter Property="Height" Value="36"/>
+                <Setter Property="Padding" Value="13,6,39,6"/>
                 <Setter Property="VerticalContentAlignment" Value="Center"/>
             </Style>
             <Style x:Key="PlaybackMenu" TargetType="FlyoutPresenter">
@@ -48,19 +48,20 @@
             </Style>
         </Grid.Resources>
         <Grid.RowDefinitions>
-            <RowDefinition x:Name="CaptionRow" Height="40"/>
+            <RowDefinition x:Name="CaptionRow" Height="50"/>
             <RowDefinition x:Name="NavigationRow" Height="62"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
         <Grid x:Name="CaptionStrip" Background="#101819" BorderBrush="#263638" BorderThickness="0,0,0,1">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-            <Grid x:Name="CaptionGrab" Background="Transparent" PointerPressed="CaptionPressed">
-                <StackPanel Orientation="Horizontal" Margin="17,0" VerticalAlignment="Center" Spacing="8">
-                    <Image Source="ms-appx:///Assets/Nightframe.png" Width="24" Height="24" local:LucideMotion.Enabled="True"/>
-                    <TextBlock Text="Nightframe" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                </StackPanel>
-            </Grid>
-            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" Margin="0,0,6,0" VerticalAlignment="Center">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <Grid x:Name="CaptionGrab" Grid.ColumnSpan="3" Background="Transparent" PointerPressed="CaptionPressed"
+                  PointerMoved="CaptionMoved" PointerReleased="CaptionPointerEnded" PointerCanceled="CaptionPointerEnded"
+                  PointerCaptureLost="CaptionPointerEnded" DoubleTapped="CaptionDoubleTapped"/>
+            <StackPanel Orientation="Horizontal" Margin="17,0" VerticalAlignment="Center" Spacing="8" IsHitTestVisible="False">
+                <Image Source="ms-appx:///Assets/Nightframe.png" Width="24" Height="24" local:LucideMotion.Enabled="True"/>
+                <TextBlock x:Name="CaptionName" Text="Nightframe" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            </StackPanel>
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" Margin="0,0,6,0" VerticalAlignment="Center">
                 <Button Style="{StaticResource CaptionButton}" Click="MinimizeClicked" AutomationProperties.Name="Minimize" ToolTipService.ToolTip="Minimize">
                     <FontIcon Glyph="{StaticResource IconMinus}" FontSize="13" local:LucideMotion.Enabled="True"/>
                 </Button>
@@ -75,28 +76,9 @@
                     <FontIcon Glyph="{StaticResource IconX}" FontSize="13" local:LucideMotion.Enabled="True"/>
                 </Button>
             </StackPanel>
-        </Grid>
-        <Grid x:Name="NavigationStrip" Grid.Row="1" Padding="20,0" Background="#101719" ColumnSpacing="12">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
-            </Grid.ColumnDefinitions>
-            <ScrollViewer x:Name="NavigationScroll" HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Hidden"
-                          VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled" VerticalAlignment="Center">
-                <StackPanel x:Name="Navigation" Orientation="Horizontal" Spacing="1">
-                    <Button Content="Home" Click="NavClicked" Padding="10,7" Background="Transparent" BorderThickness="0"/>
-                    <Button Content="Series" Click="NavClicked" Padding="10,7" Background="Transparent" BorderThickness="0"/>
-                    <Button Content="Films" Click="NavClicked" Padding="10,7" Background="Transparent" BorderThickness="0"/>
-                    <Button Content="New &amp; Popular" Click="NavClicked" Padding="10,7" Background="Transparent" BorderThickness="0"/>
-                    <Button Content="My Nightframe" Click="NavClicked" Padding="10,7" Background="Transparent" BorderThickness="0"/>
-                    <Button Content="Personal media" Click="NavClicked" Padding="10,7" Background="Transparent" BorderThickness="0"/>
-                    <Button x:Name="JellyfinNavigation" Content="Jellyfin" Click="NavClicked" Visibility="Collapsed"
-                            Padding="10,7" Background="Transparent" BorderThickness="0"/>
-                </StackPanel>
-            </ScrollViewer>
-            <Grid x:Name="SearchField" Grid.Column="2" VerticalAlignment="Center" RenderTransformOrigin="1,0.5">
+            <Grid x:Name="SearchField" Grid.Column="1" MaxWidth="440" Margin="12,0" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5">
             <Grid.RenderTransform><ScaleTransform/></Grid.RenderTransform>
-            <AutoSuggestBox x:Name="Search" Width="230" VerticalAlignment="Center"
+            <AutoSuggestBox x:Name="Search" VerticalAlignment="Center"
                             TextBoxStyle="{StaticResource HeaderSearchInput}" AutomationProperties.Name="Search films and series"
                             PlaceholderText="Search films and series" TextMemberPath="Title"
                             GotFocus="SearchFocused" TextChanged="SearchTextChanged" QuerySubmitted="SearchSubmitted">
@@ -112,13 +94,29 @@
                 </AutoSuggestBox.Resources>
                 <AutoSuggestBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding PlaybackTitle}"/></DataTemplate></AutoSuggestBox.ItemTemplate>
             </AutoSuggestBox>
-                <Button HorizontalAlignment="Right" VerticalAlignment="Center" Width="34" Height="31" Margin="0,0,4,0"
+                <Button HorizontalAlignment="Right" VerticalAlignment="Center" Width="34" Height="28" Margin="0,0,4,0"
                         Padding="0" CornerRadius="9" Background="Transparent" BorderThickness="0"
                         AutomationProperties.Name="Submit search" Click="SearchClicked">
                     <FontIcon x:Name="SearchGlyph" Glyph="{StaticResource IconSearch}" FontSize="17" Foreground="#DBC3A0"/>
                 </Button>
             </Grid>
-            <Button x:Name="SettingsButton" Grid.Column="3" Click="SettingsClicked" ToolTipService.ToolTip="Settings" AutomationProperties.Name="Settings">
+        </Grid>
+        <Grid x:Name="NavigationStrip" Grid.Row="1" Padding="20,0" Background="#101719" ColumnSpacing="12">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <ScrollViewer HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Hidden"
+                          VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled" VerticalAlignment="Center">
+                <StackPanel x:Name="Navigation" Orientation="Horizontal" Spacing="1">
+                    <Button Content="Home" Click="NavClicked" Padding="10,7" Background="Transparent" BorderThickness="0"/>
+                    <Button Content="Series" Click="NavClicked" Padding="10,7" Background="Transparent" BorderThickness="0"/>
+                    <Button Content="Films" Click="NavClicked" Padding="10,7" Background="Transparent" BorderThickness="0"/>
+                    <Button Content="New &amp; Popular" Click="NavClicked" Padding="10,7" Background="Transparent" BorderThickness="0"/>
+                    <Button Content="My Nightframe" Click="NavClicked" Padding="10,7" Background="Transparent" BorderThickness="0"/>
+                    <Button Content="Personal media" Click="NavClicked" Padding="10,7" Background="Transparent" BorderThickness="0"/>
+                    <Button x:Name="JellyfinNavigation" Content="Jellyfin" Click="NavClicked" Visibility="Collapsed"
+                            Padding="10,7" Background="Transparent" BorderThickness="0"/>
+                </StackPanel>
+            </ScrollViewer>
+            <Button x:Name="SettingsButton" Grid.Column="1" Click="SettingsClicked" ToolTipService.ToolTip="Settings" AutomationProperties.Name="Settings">
                 <FontIcon Glyph="{StaticResource IconSettings}" FontSize="17" local:LucideMotion.Enabled="True"/>
             </Button>
         </Grid>

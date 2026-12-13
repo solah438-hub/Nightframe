@@ -6,7 +6,7 @@ using System.Text.Json.Serialization;
 namespace Nightframe;
 
 internal sealed record PersonalMedia(string? File, string? Server, Guid Item, string? Source = null,
-    long Length = 0, long Modified = 0, string? Artwork = null, string? BackgroundArtwork = null)
+    long Length = 0, long Modified = 0, string? Artwork = null, string? BackgroundArtwork = null, string? ItemType = null)
 {
     internal string Key => File is not null ? "file:" + File.ToUpperInvariant() : $"jellyfin:{Server}:{Item:N}";
     internal string Identity => $"{Key}:{Length}:{Modified}:{Source}";
@@ -32,7 +32,9 @@ internal sealed class JellyfinConnection(string url, Guid userId, string token)
     internal record Item(Guid Id, string Name, string Type, string? SeriesName, int? ParentIndexNumber,
         int? IndexNumber, long? RunTimeTicks, UserData? UserData,
         Dictionary<string, Dictionary<string, Trickplay>>? Trickplay, string? Etag, MediaSource[]? MediaSources,
-        string? Overview, int? ProductionYear, string[]? BackdropImageTags);
+        string? Overview, int? ProductionYear, string[]? BackdropImageTags,
+        string[]? Genres, string[]? Taglines, Person[]? People, double? CommunityRating);
+    internal record Person(string Name, string? Role, string Type);
     internal enum LibraryCategory { Movie, Series }
     internal record MediaSource(string Id, long? RunTimeTicks);
     internal record UserData(long PlaybackPositionTicks, bool Played);
@@ -117,7 +119,7 @@ internal sealed class JellyfinConnection(string url, Guid userId, string token)
 
     internal Task<ItemsResponse> ListAsync(LibraryCategory category, int offset, string query, CancellationToken ct,
         bool refresh = false) => BrowseAsync(
-        $"Items?userId={UserId:N}&recursive=true&includeItemTypes={category}&fields=Overview&sortBy=SortName&limit=48&startIndex={offset}&searchTerm={Uri.EscapeDataString(query)}",
+        $"Items?userId={UserId:N}&recursive=true&includeItemTypes={category}&fields=Overview,Genres&sortBy=SortName&limit=48&startIndex={offset}&searchTerm={Uri.EscapeDataString(query)}",
         ct, refresh, search: query.Length > 0);
 
     internal Task<ItemsResponse> SeasonsAsync(Guid series, CancellationToken ct) =>
@@ -125,6 +127,13 @@ internal sealed class JellyfinConnection(string url, Guid userId, string token)
 
     internal Task<ItemsResponse> EpisodesAsync(Guid series, Guid season, CancellationToken ct) =>
         BrowseAsync($"Shows/{series:N}/Episodes?userId={UserId:N}&seasonId={season:N}&isMissing=false&fields=Overview", ct);
+
+    internal async Task<Item?> DetailsAsync(Guid item, CancellationToken ct)
+    {
+        var page = await BrowseAsync($"Items?userId={UserId:N}&ids={item:N}&fields=Overview,Genres,Taglines,People", ct)
+            .ConfigureAwait(false);
+        return page.Items.FirstOrDefault(result => result.Id == item);
+    }
 
     private async Task<ItemsResponse> BrowseAsync(string path, CancellationToken ct, bool refresh = false, bool search = false)
     {

@@ -261,8 +261,10 @@ public sealed partial class MainWindow
 
     private void UpdateSearchScope()
     {
-        var prompt = destination == JellyfinPage ? "Search Jellyfin" : "Search films and series";
-        Search.PlaceholderText = destination != JellyfinPage && Root.ActualWidth < 950 ? "Search" : prompt;
+        var prompt = destination == JellyfinPage ? "Search Jellyfin" :
+            settings.IncludeJellyfinInSearch && JellyfinNavigation.Visibility == Visibility.Visible
+                ? "Search catalog and Jellyfin" : "Search films and series";
+        Search.PlaceholderText = destination != JellyfinPage && Root.ActualWidth < 520 ? "Search" : prompt;
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(Search, prompt);
     }
 
@@ -302,11 +304,23 @@ public sealed partial class MainWindow
             var connected = catalog.IsConnected;
             var lookup = connected ? catalog.SearchResultsAsync(query, token, refresh) : Task.FromResult(
                 Demo.Where(title => title.Title.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray());
-            var matches = await Skeletons.WithMinimumAsync(lookup, token);
+            var server = settings.IncludeJellyfinInSearch ? Jellyfin() : null;
+            var jellyfinLookup = server is null ? Task.FromResult<Movie[]?>([]) :
+                SearchJellyfinResultsAsync(server, query, token, refresh);
+            var status = connected ? "" : "Connect TMDB in Settings to search the full catalog.";
+            Movie[] catalogMatches;
+            try { catalogMatches = await Skeletons.WithMinimumAsync(lookup, token); }
+            catch (Exception ex) when (server is not null && !token.IsCancellationRequested)
+            {
+                catalogMatches = [];
+                status = ex.Message;
+            }
+            var personalMatches = await jellyfinLookup;
             if (token.IsCancellationRequested || inputToken?.IsCancellationRequested == true) return;
+            Movie[] matches = personalMatches is { Length: > 0 } ? [.. personalMatches, .. catalogMatches] : catalogMatches;
             AddSearchResults(query, matches);
-            SetStatus(!connected ? "Connect TMDB in Settings to search the full catalog." :
-                matches.Length == 0 ? "No films or series found." : "");
+            if (personalMatches is null) status = (status + " Jellyfin search is unavailable.").Trim();
+            SetStatus(status.Length > 0 ? status : matches.Length == 0 ? "No films or series found." : "");
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception ex) { if (!token.IsCancellationRequested && inputToken?.IsCancellationRequested != true) SetStatus(ex.Message); }
@@ -397,18 +411,20 @@ public sealed partial class MainWindow
         Shelves.Children.Add(empty);
         void Render()
         {
-            var genreCodes = genres[Math.Max(0, genre.SelectedIndex)].Codes;
+            var selectedGenre = genres[Math.Max(0, genre.SelectedIndex)];
             var selectedYear = year.SelectedItem as string;
             var minimum = rating.SelectedIndex > 0 ? rating.SelectedIndex + 5 : 0;
             var filtered = matches.Where(title =>
                 (types.SelectedIndex <= 0 || title.IsSeries == (types.SelectedIndex == 2)) &&
-                (genreCodes.Length == 0 || (title.GenreIds ?? []).Intersect(genreCodes).Any()) &&
+                (selectedGenre.Codes.Length == 0 || (title.GenreIds ?? []).Intersect(selectedGenre.Codes).Any() ||
+                    title.Personal?.Server is not null && MatchesJellyfinGenre(title, selectedGenre.Label)) &&
                 (year.SelectedIndex <= 0 || title.Year == selectedYear) && title.Rating >= minimum).ToArray();
             results.Children.Clear();
             empty.Visibility = filtered.Length == 0 && matches.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             for (var index = 0; index < filtered.Length; index++)
             {
-                var tile = new Grid { Children = { Card(filtered[index], fillWidth: true) } };
+                var title = filtered[index];
+                var tile = new Grid { Children = { Card(title, fillWidth: true, showJellyfinBadge: title.Personal?.Server is not null) } };
                 results.Children.Add(tile);
                 AnimateSearchElement(tile, Math.Min(index, 10) * 24 + 30);
             }
@@ -416,6 +432,14 @@ public sealed partial class MainWindow
         foreach (var filter in new[] { types, genre, year, rating }) filter.SelectionChanged += (_, _) => Render();
         Render();
     }
+
+    private static bool MatchesJellyfinGenre(Movie title, string filter) => title.Genres?.Any(genre =>
+        filter switch
+        {
+            "Action & adventure" => genre.Name is "Action" or "Adventure" or "Action & Adventure",
+            "Sci-fi & fantasy" => genre.Name is "Science Fiction" or "Sci-Fi" or "Fantasy" or "Sci-Fi & Fantasy",
+            _ => string.Equals(genre.Name, filter, StringComparison.OrdinalIgnoreCase)
+        }) == true;
 
     private static ComboBox SearchFilter(string label, IEnumerable<string> options)
     {
@@ -640,7 +664,8 @@ public sealed partial class MainWindow
         }
     }
 
-    private Button Card(Movie title, WatchProgress? progress = null, bool landscape = false, bool fillWidth = false)
+    private Button Card(Movie title, WatchProgress? progress = null, bool landscape = false, bool fillWidth = false,
+        bool showJellyfinBadge = false)
     {
         var cover = new Grid { Height = landscape ? 134 : 211, CornerRadius = new CornerRadius(9), Background = ArtworkPlaceholder };
         var fallback = new TextBlock { Text = title.Title, FontSize = 18, Margin = new Thickness(10), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Bottom };
@@ -648,6 +673,19 @@ public sealed partial class MainWindow
         var poster = new Image { Stretch = Stretch.UniformToFill };
         SetArtwork(poster, landscape ? title.BackdropUri ?? title.PosterUri : title.PosterUri);
         cover.Children.Add(poster);
+        if (showJellyfinBadge)
+        {
+            cover.Children.Add(new Border
+            {
+                HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(8), Padding = new Thickness(8, 4, 8, 4), CornerRadius = new CornerRadius(6),
+                Background = new SolidColorBrush(ColorOf(0x141117)),
+                BorderBrush = new SolidColorBrush(ColorOf(0x716493)), BorderThickness = new Thickness(1),
+                Child = new TextBlock { Text = "Jellyfin", FontSize = 11, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                    Foreground = new SolidColorBrush(ColorOf(0xECE4FF)) },
+                IsHitTestVisible = false
+            });
+        }
         if (progress is { Watched: false })
             cover.Children.Add(new ProgressBar { Value = Math.Clamp(progress.Position * 100000 / progress.Duration, 0, 100), VerticalAlignment = VerticalAlignment.Bottom });
         var body = new StackPanel { Spacing = 5 };
@@ -680,7 +718,8 @@ public sealed partial class MainWindow
             button.HorizontalAlignment = HorizontalAlignment.Stretch;
             button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
         }
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, progress?.Title.PlaybackTitle ?? title.Title);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button,
+            (progress?.Title.PlaybackTitle ?? title.Title) + (showJellyfinBadge ? ", on Jellyfin" : ""));
         button.PointerEntered += (_, _) => AnimateCard(button, -4);
         button.PointerExited += (_, _) => AnimateCard(button, 0);
         button.Click += async (_, _) =>

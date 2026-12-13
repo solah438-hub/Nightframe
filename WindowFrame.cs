@@ -8,7 +8,7 @@ namespace Nightframe;
 
 public sealed partial class MainWindow
 {
-    private ulong captionClick;
+    private uint? captionPointer;
     private Windows.Foundation.Point captionPosition;
 
     private void FitLaunchWindowToMonitor()
@@ -53,9 +53,10 @@ public sealed partial class MainWindow
         var fullscreen = AppWindow.Presenter.Kind == AppWindowPresenterKind.FullScreen;
         var compact = AppWindow.Presenter.Kind == AppWindowPresenterKind.CompactOverlay;
         var inPlayer = PlayerView.Visibility == Visibility.Visible;
-        CaptionRow.Height = new GridLength(fullscreen || compact ? 0 : 40);
+        CaptionRow.Height = new GridLength(fullscreen || compact ? 0 : 50);
         NavigationRow.Height = new GridLength(fullscreen || compact || inPlayer ? 0 : 62);
         CaptionStrip.Visibility = fullscreen || compact ? Visibility.Collapsed : Visibility.Visible;
+        SearchField.Visibility = inPlayer ? Visibility.Collapsed : Visibility.Visible;
         NavigationStrip.Visibility = fullscreen || compact || inPlayer ? Visibility.Collapsed : Visibility.Visible;
         PlayerToolbar.Visibility = fullscreen || compact ? Visibility.Collapsed : Visibility.Visible;
         PlayerActions.Visibility = fullscreen || compact ? Visibility.Collapsed : Visibility.Visible;
@@ -101,35 +102,47 @@ public sealed partial class MainWindow
     {
         var point = args.GetCurrentPoint(CaptionGrab);
         if (!point.Properties.IsLeftButtonPressed) return;
-        args.Handled = true;
-        if (captionClick != 0 && point.Timestamp - captionClick < GetDoubleClickTime() * 1000UL &&
-            Math.Abs(point.Position.X - captionPosition.X) < 5 && Math.Abs(point.Position.Y - captionPosition.Y) < 5)
-        {
-            captionClick = 0;
-            ToggleMaximize();
-            return;
-        }
-
-        captionClick = point.Timestamp;
+        if (!CaptionGrab.CapturePointer(args.Pointer)) return;
+        captionPointer = args.Pointer.PointerId;
         captionPosition = point.Position;
+    }
+
+    private void CaptionMoved(object sender, PointerRoutedEventArgs args)
+    {
+        if (captionPointer != args.Pointer.PointerId) return;
+        var point = args.GetCurrentPoint(CaptionGrab);
+        if (!point.Properties.IsLeftButtonPressed ||
+            (Math.Abs(point.Position.X - captionPosition.X) < 5 && Math.Abs(point.Position.Y - captionPosition.Y) < 5) ||
+            !GetCursorPos(out var screen)) return;
+
+        // Enter the Windows move loop only after movement. A stationary click stays with XAML for DoubleTapped.
+        captionPointer = null;
+        CaptionGrab.ReleasePointerCapture(args.Pointer);
         var window = WinRT.Interop.WindowNative.GetWindowHandle(this);
         DispatcherQueue.TryEnqueue(() =>
         {
-            _ = ReleaseCapture();
-            const uint nonClientLeftDown = 0x00A1;
-            const int caption = 2;
-            _ = SendMessage(window, nonClientLeftDown, caption, 0);
+            if (GetKeyState(0x01) >= 0) return;
+            var coordinates = (screen.X & 0xffff) | ((screen.Y & 0xffff) << 16);
+            _ = SendMessage(window, 0x00A1, 2, coordinates);
         });
     }
 
-    [DllImport("user32.dll")]
-    private static extern bool ReleaseCapture();
+    private void CaptionPointerEnded(object sender, PointerRoutedEventArgs args)
+    {
+        if (captionPointer == args.Pointer.PointerId) captionPointer = null;
+    }
+
+    private void CaptionDoubleTapped(object sender, DoubleTappedRoutedEventArgs args)
+    {
+        args.Handled = true;
+        ToggleMaximize();
+    }
 
     [DllImport("user32.dll", EntryPoint = "SendMessageW")]
     private static extern nint SendMessage(nint window, uint message, nint wParam, nint lParam);
 
     [DllImport("user32.dll")]
-    private static extern uint GetDoubleClickTime();
+    private static extern short GetKeyState(int virtualKey);
 
     [DllImport("user32.dll")]
     private static extern bool GetCursorPos(out Windows.Graphics.PointInt32 position);

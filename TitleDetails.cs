@@ -136,7 +136,7 @@ public sealed partial class MainWindow
 
     private async Task ShowMovieAsync(Movie title, WatchProgress? progress = null)
     {
-        if (title.Personal is not null && !title.IsSeries)
+        if (title.Personal is { Server: null } or { ItemType: "Episode" })
         {
             await OpenPlayerAsync(title, progress);
             return;
@@ -179,7 +179,23 @@ public sealed partial class MainWindow
             {
                 if (Jellyfin() is not { } server || server.Url != media.Server)
                 {
-                    DetailStatus.Text = "Connect this Jellyfin server in Media settings to load its seasons.";
+                    DetailStatus.Text = "Connect this Jellyfin server in Media settings.";
+                    return;
+                }
+                if (!title.IsSeries)
+                {
+                    var lookupMovie = server.DetailsAsync(media.Item, cancellation);
+                    if (!lookupMovie.IsCompleted) SetSkeleton(DetailLoading, SkeletonLayout.Detail);
+                    var movie = await lookupMovie;
+                    if (cancellation.IsCancellationRequested) return;
+                    if (movie is not null)
+                    {
+                        var jellyfinDetails = JellyfinTitle(server, movie);
+                        selected = jellyfinDetails;
+                        RenderDetails(jellyfinDetails);
+                        if (title.BackdropUri is null) SetArtwork(DetailBackdrop, jellyfinDetails.BackdropUri);
+                        if (title.PosterUri is null) SetArtwork(DetailPoster, jellyfinDetails.PosterUri);
+                    }
                     return;
                 }
                 var lookupSeasons = server.SeasonsAsync(media.Item, cancellation);
@@ -213,7 +229,11 @@ public sealed partial class MainWindow
             }
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
-        catch (Exception ex) { if (!cancellation.IsCancellationRequested) DetailStatus.Text = ex.Message; }
+        catch (Exception ex)
+        {
+            if (!cancellation.IsCancellationRequested)
+                DetailStatus.Text = title.Personal?.Server is null ? ex.Message : "Jellyfin couldn’t load the full details.";
+        }
         finally
         {
             if (!cancellation.IsCancellationRequested)
@@ -236,8 +256,9 @@ public sealed partial class MainWindow
         DetailCast.Text = cast.Length > 0 ? $"Cast  ·  {string.Join(", ", cast.Take(12).Select(person => person.Name))}" : "";
         DetailCast.Visibility = cast.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         DetailPlay.Visibility = !title.IsSeries || detailResume is not null ? Visibility.Visible : Visibility.Collapsed;
-        LucideMotion.SetButton(DetailPlay, "Play", detailResume is null ? "Play film" :
-            title.IsSeries ? $"Resume S{detailResume.Title.SeasonNumber} E{detailResume.Title.EpisodeNumber}" : "Resume film");
+        var format = title.Personal?.ItemType == "Episode" ? "episode" : "film";
+        LucideMotion.SetButton(DetailPlay, "Play", detailResume is null ? $"Play {format}" :
+            title.IsSeries ? $"Resume S{detailResume.Title.SeasonNumber} E{detailResume.Title.EpisodeNumber}" : $"Resume {format}");
         EpisodeSection.Visibility = title.IsSeries ? Visibility.Visible : Visibility.Collapsed;
         UpdateMyListButton(title);
     }
@@ -265,7 +286,7 @@ public sealed partial class MainWindow
 
     private async void DetailPlayClicked(object sender, RoutedEventArgs args)
     {
-        if (detailResume is { } progress) await OpenPlayerAsync(progress.Title, progress);
+        if (detailResume is { } progress) await OpenPlayerAsync(selected is { IsSeries: false } movie ? movie : progress.Title, progress);
         else if (selected is { IsSeries: false } title) await OpenPlayerAsync(title);
     }
 
